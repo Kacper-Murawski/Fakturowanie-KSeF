@@ -1404,3 +1404,26 @@ zapis sesji przed wysłaniem i wyszukanie po skrócie rozstrzygają niepewność
 limity API KSeF i nie przerywają wysyłki przy chwilowej awarii, a jawny stan „wymaga wyjaśnienia” zastępuje
 bezterminowe „w trakcie”.
 
+## D59. Stan przed korektą z kwot zapisanych; korekty faktur spoza aplikacji; podatek w PLN korekt
+
+**Kontekst:** przegląd kodu wykazał, że: stan „przed korektą” był przeliczany z ilości × ceny, więc korekta faktury
+zaimportowanej z KSeF z rabatem w wierszu (`P_10`) wysyłała do KSeF błędne kwoty (FAK-1, krytyczne - np. -135,30 zamiast
+-110,70 zł); „ostatnia przyjęta korekta” była wybierana po kolejności utworzenia szkicu, a nie przyjęcia przez KSeF (FAK-2);
+podatek w PLN korekty walutowej był przeliczany z samej różnicy, co po serii korekt do zera zostawiało 0,01 zł (FAK-5).
+
+**Decyzja (wybór autora: korekty faktur importowanych zostają, kwoty z dokumentu):**
+- Stan przed korektą to kwoty zapisane na pozycjach (`InvoiceCalculator.FromStored`): netto pozycji jak na dokumencie,
+  podatek od sumy netto w stawce. Dla faktur wystawionych w aplikacji wynik jest identyczny jak dotąd.
+- Stan bieżący to stan po korekcie przyjętej przez KSeF najpóźniej (`KsefAcceptedAt`, potem `Id`); liczy go serwer
+  (`GET /api/invoices/{id}/correction-state`), formularz w przeglądarce korzysta z tego wyniku.
+- Faktury spoza aplikacji, których kwot nie da się odtworzyć z pozycji (suma zapisanych netto lub podatek ≠ kwoty dokumentu
+  - np. ceny brutto, inna metoda liczenia VAT), oraz faktury, których ostatnia korekta nie ma stanu przed (metoda
+  różnicowa), nie mogą być korygowane w aplikacji - komunikat wskazuje program, w którym je wystawiono.
+- Korekty walutowe zawsze po kursie faktury korygowanej (jak dotąd); `P_14_xW` = różnica stanów przeliczonych osobno.
+  Korekta z powodu samego kursu jest świadomie poza zakresem (P16).
+
+**Alternatywy:** wyłączenie korekt faktur importowanych (najprościej, ale ogranicza D44); korekta waluty z innym kursem.
+
+**Uzasadnienie:** kwoty korekty muszą odpowiadać dokumentom w KSeF, a nie wynikom przeliczenia aplikacji; gdy aplikacja
+nie potrafi wiernie odtworzyć dokumentu, bezpieczniej odmówić niż wysłać błędne kwoty podatku.
+

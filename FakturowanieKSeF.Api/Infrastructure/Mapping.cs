@@ -71,7 +71,7 @@ public static class Mapping
             totalDue, Math.Max(paid - totalDue, 0));
     }
 
-    private static InvoiceItemDto ToDto(this InvoiceItem x, int position) =>
+    public static InvoiceItemDto ToDto(this InvoiceItem x, int position) =>
         new(position, x.Name, x.Unit, x.Quantity, x.UnitNetPrice, x.VatRate, x.NetAmount, x.VatAmount, x.GrossAmount);
 
     /// <param name="today">Dzień (czas polski) do wyznaczenia zaległości; bez niego rozliczenie nie jest zwracane.</param>
@@ -85,10 +85,12 @@ public static class Mapping
         // Faktura korygująca: podsumowanie per stawka to różnica po - przed (jak w P_13_x / P_14_x)
         IReadOnlyList<VatRateSummary> vatSummary;
         CorrectionInfoDto? correction = null;
+        CorrectionTotals? correctionTotals = null;
         if (i.Kind == InvoiceKind.Correction)
         {
-            var totals = InvoiceCalculator.CalculateCorrection(before.Select(Input), after.Select(Input));
+            var totals = InvoiceCalculator.CalculateCorrection(InvoiceCalculator.FromStored(before.Select(Stored)), after.Select(Input));
             vatSummary = totals.Difference;
+            correctionTotals = totals;
             correction = new CorrectionInfoDto(i.CorrectedInvoiceId ?? 0, i.CorrectedInvoiceNumber ?? "",
                 i.CorrectedInvoiceIssueDate ?? default, i.CorrectedInvoiceKsefNumber, i.CorrectionReason ?? "", i.CorrectionType,
                 before.Select((x, n) => x.ToDto(n + 1)).ToList(), totals.Before.TotalGross, totals.After.TotalGross);
@@ -115,9 +117,15 @@ public static class Mapping
             ExchangeRate: i.ExchangeRate is { } rate && Currencies.IsForeign(i.Currency)
                 ? new ExchangeRateDto(i.Currency, rate, i.ExchangeRateDate ?? default, i.ExchangeRateTable ?? "")
                 : null,
-            VatSummaryPln: i.ExchangeRate is { } r && Currencies.IsForeign(i.Currency) ? InvoiceCalculator.VatInPln(vatSummary, r) : null,
+            // Korekta walutowa: podatek w PLN jako różnica stanów (FAK-5)
+            VatSummaryPln: i.ExchangeRate is { } r && Currencies.IsForeign(i.Currency)
+                ? correctionTotals is { } ct ? InvoiceCalculator.CorrectionVatInPln(ct, r) : InvoiceCalculator.VatInPln(vatSummary, r)
+                : null,
             Origin: i.Origin);
     }
+
+    /// <summary>Pozycja z kwotami zapisanymi (stan przed korektą liczony z nich, nie z ilości × ceny - FAK-1).</summary>
+    public static InvoiceCalculator.StoredLine Stored(InvoiceItem x) => new(x.VatRate, x.NetAmount, x.VatAmount, x.GrossAmount);
 
     public static KsefSubmissionDto ToDto(this KsefSubmission s) => new(
         s.SentAt, s.StatusCode, s.StatusDescription,

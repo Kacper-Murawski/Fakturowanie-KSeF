@@ -180,7 +180,10 @@ cenę, ilość lub stawkę, dodaj albo usuń pozycje (usunięcie wszystkich ozna
 korekty. Na bieżąco widać różnicę. Korekta dostaje numer z serii `KOR/…` i wysyłasz ją do KSeF jak zwykłą
 fakturę. Na fakturze korygowanej pojawia się lista korekt, a kwota do zapłaty w rozliczeniu uwzględnia korekty
 (po obniżce kwoty już opłaconej faktury aplikacja pokaże nadpłatę do zwrotu). Kolejną korektę tej samej faktury
-wystawisz po przyjęciu poprzedniej przez KSeF.
+wystawisz po przyjęciu poprzedniej przez KSeF. Stan przed korektą to stan po ostatniej korekcie przyjętej przez KSeF,
+z kwotami takimi jak na dokumencie (np. po rabacie). Faktury wystawionej w innym programie nie da się skorygować
+w aplikacji, jeśli jej kwot nie można odtworzyć z pozycji (np. ceny brutto, inna metoda liczenia VAT, wcześniejsza
+korekta metodą różnicową) - wtedy wystaw korektę w programie, w którym wystawiono fakturę.
 
 ![Formularz korekty](zrzuty/19-korekta-formularz.png)
 

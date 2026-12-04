@@ -274,3 +274,28 @@ public class ExchangeRateRangeTests(ApiFactory factory) : IClassFixture<ApiFacto
     }
 }
 
+/// <summary>Podatek w PLN korekt walutowych (FAK-5).</summary>
+public class CorrectionCurrencyTests
+{
+    [Fact]
+    public void KorektyWalutowe_PodatekWPlnSumujeSieDoZeraPoKorekcieDoZera()
+    {
+        // EUR, kurs 4,2345: faktura netto 43,52 → K1 do 21,74 → K2 do zera
+        const decimal rate = 4.2345m;
+        LineInput Line(decimal net) => new(1, net, VatRate.Rate23);
+        var invoice = InvoiceCalculator.Calculate([Line(43.52m)]);
+        var k1 = InvoiceCalculator.CalculateCorrection([Line(43.52m)], [Line(21.74m)]);
+        var k2 = InvoiceCalculator.CalculateCorrection([Line(21.74m)], [Line(0m)]);
+
+        var total = InvoiceCalculator.VatInPln(invoice.ByVatRate, rate).Sum(s => s.Vat)
+                    + InvoiceCalculator.CorrectionVatInPln(k1, rate).Sum(s => s.Vat)
+                    + InvoiceCalculator.CorrectionVatInPln(k2, rate).Sum(s => s.Vat);
+        Assert.Equal(0m, total); // wcześniej 0,01 zł (przeliczana sama różnica)
+        // Przeliczanie samej różnicy dawało resztę - dowód, że test wykrywa błąd
+        var old = InvoiceCalculator.VatInPln(invoice.ByVatRate, rate).Sum(s => s.Vat)
+                  + InvoiceCalculator.VatInPln(k1.Difference, rate).Sum(s => s.Vat)
+                  + InvoiceCalculator.VatInPln(k2.Difference, rate).Sum(s => s.Vat);
+        Assert.NotEqual(0m, old);
+    }
+}
+

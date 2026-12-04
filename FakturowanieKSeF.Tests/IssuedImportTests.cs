@@ -163,6 +163,107 @@ public class IssuedImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(196.80m, details.Payment!.TotalDue); // 246,00 - 49,20
     }
 
+    /// <summary>Dokument z innego programu (dowolny XML) opublikowany w atrapie KSeF jako faktura wystawiona przez firmę.</summary>
+    private string PublishXml(string sellerNip, string number, string xml)
+    {
+        var stored = factory.Time.GetUtcNow().AddMinutes(-30);
+        var ksefNumber = $"{sellerNip}-20261102-{Random.Shared.NextInt64(0, 0xFFFFFFFFFFFF):X12}-00";
+        var meta = new KsefInvoiceMetadata(ksefNumber, number, new DateOnly(2026, 11, 2), stored, stored, sellerNip, "Moja Firma",
+            0, 0, 0, "PLN", Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(xml))));
+        lock (factory.Ksef.Received)
+        {
+            if (!factory.Ksef.Issued.TryGetValue(sellerNip, out var list)) factory.Ksef.Issued[sellerNip] = list = [];
+            list.Add((meta, xml));
+        }
+        return ksefNumber;
+    }
+
+    /// <summary>Faktura 2 szt. × 100 zł (23%) wystawiona w innym programie; <paramref name="edit"/> zmienia jej XML.</summary>
+    private static string ExternalXml(string sellerNip, string number, Action<System.Xml.Linq.XDocument, System.Xml.Linq.XNamespace> edit)
+    {
+        var line = InvoiceCalculator.CalculateLine(new LineInput(2, 100m, VatRate.Rate23));
+        var xml = new Fa3XmlGenerator().Generate(new Invoice
+        {
+            Number = number, IssueDate = new DateOnly(2026, 11, 2), Currency = "PLN", PaymentMethod = PaymentMethod.Transfer,
+            DueDate = new DateOnly(2026, 11, 16), BankAccountNumber = "61109010140000071219812874",
+            Seller = new InvoiceParty { Name = "Moja Firma sp. z o.o.", Nip = sellerNip, Address = BuyerAddress },
+            Buyer = new InvoiceParty { Name = "Klient z innego programu S.A.", Nip = "1234563218", Address = BuyerAddress },
+            Items = [new InvoiceItem { Position = 1, Name = "Serwis", Unit = "szt.", Quantity = 2, UnitNetPrice = 100m, VatRate = VatRate.Rate23,
+                NetAmount = line.NetAmount, VatAmount = line.VatAmount, GrossAmount = line.GrossAmount }]
+        });
+        var doc = System.Xml.Linq.XDocument.Parse(xml);
+        edit(doc, Fa3XmlGenerator.Namespace);
+        return doc.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
+    }
+
+    [Fact]
+    public async Task KorektaFakturyImportowanejZRabatem_RoznicaZgodnaZDokumentem()
+    {
+        // Faktura z innego programu z rabatem w wierszu (P_10 = 20): netto 180,00, VAT 41,40, brutto 221,40 (FAK-1)
+        var (client, nip) = await CompanyAsync();
+        PublishXml(nip, "RABAT/1/2026", ExternalXml(nip, "RABAT/1/2026", (doc, ns) =>
+        {
+            var row = doc.Descendants(ns + "FaWiersz").Single();
+            row.Element(ns + "P_11")!.AddBeforeSelf(new System.Xml.Linq.XElement(ns + "P_10", "20.00"));
+            row.Element(ns + "P_11")!.Value = "180.00";
+            doc.Descendants(ns + "P_13_1").Single().Value = "180.00";
+            doc.Descendants(ns + "P_14_1").Single().Value = "41.40";
+            doc.Descendants(ns + "P_15").Single().Value = "221.40";
+        }));
+        (await client.PostAsync("/api/invoices/import-from-ksef", null)).EnsureSuccessStatusCode();
+        var imported = (await client.GetFromJsonAsync<PagedResult<InvoiceListItemDto>>("/api/invoices?q=RABAT/1/2026"))!.Items.Single();
+
+        var state = (await client.GetFromJsonAsync<CorrectionStateDto>($"/api/invoices/{imported.Id}/correction-state"))!;
+        Assert.Null(state.NotCorrectable);
+        Assert.Equal(180.00m, state.Items.Single().NetAmount); // kwota z dokumentu, nie 2 × 100
+
+        // Korekta do 1 szt. × 90 zł: różnica -90,00 netto / -20,70 VAT / -110,70 brutto (wcześniej -110 / -25,30 / -135,30)
+        var correction = await client.PostAsJsonAsync("/api/invoices", new SaveInvoiceRequest
+        {
+            CorrectedInvoiceId = imported.Id, CorrectionReason = "Zwrot części towaru", CorrectionType = CorrectionType.CorrectionDate,
+            IssueDate = new DateOnly(2026, 11, 10), PaymentMethod = PaymentMethod.Transfer,
+            Items = [new SaveInvoiceItemRequest { Name = "Serwis", Unit = "szt.", Quantity = 1, UnitNetPrice = 90m, VatRate = VatRate.Rate23 }]
+        });
+        Assert.Equal(HttpStatusCode.Created, correction.StatusCode);
+        var dto = (await correction.Content.ReadFromJsonAsync<InvoiceDto>())!;
+        Assert.Equal((-90.00m, -20.70m, -110.70m), (dto.TotalNet, dto.TotalVat, dto.TotalGross));
+
+        var xml = System.Xml.Linq.XDocument.Parse(await client.GetStringAsync($"/api/invoices/{dto.Id}/xml"));
+        System.Xml.Linq.XNamespace ns = Fa3XmlGenerator.Namespace;
+        Assert.Equal("-90.00", xml.Descendants(ns + "P_13_1").Single().Value);
+        Assert.Equal("-20.70", xml.Descendants(ns + "P_14_1").Single().Value);
+        Assert.Equal("-110.70", xml.Descendants(ns + "P_15").Single().Value);
+        var beforeRow = xml.Descendants(ns + "FaWiersz").Single(w => w.Element(ns + "StanPrzed") is not null);
+        Assert.Equal("180.00", beforeRow.Element(ns + "P_11")!.Value); // stan przed jak na dokumencie
+    }
+
+    [Fact]
+    public async Task FakturaImportowanaZCenamiBrutto_NieMozeBycKorygowanaWAplikacji()
+    {
+        // Pozycje z cenami brutto (P_9B/P_11A zamiast P_9A/P_11) - aplikacja nie odtworzy kwot (FAK-1, D59)
+        var (client, nip) = await CompanyAsync();
+        PublishXml(nip, "BRUTTO/1/2026", ExternalXml(nip, "BRUTTO/1/2026", (doc, ns) =>
+        {
+            var row = doc.Descendants(ns + "FaWiersz").Single();
+            row.Element(ns + "P_9A")!.Name = ns + "P_9B";
+            row.Element(ns + "P_9B")!.Value = "123.00";
+            row.Element(ns + "P_11")!.Name = ns + "P_11A";
+            row.Element(ns + "P_11A")!.Value = "246.00";
+        }));
+        (await client.PostAsync("/api/invoices/import-from-ksef", null)).EnsureSuccessStatusCode();
+        var imported = (await client.GetFromJsonAsync<PagedResult<InvoiceListItemDto>>("/api/invoices?q=BRUTTO/1/2026"))!.Items.Single();
+
+        var state = (await client.GetFromJsonAsync<CorrectionStateDto>($"/api/invoices/{imported.Id}/correction-state"))!;
+        Assert.Contains("nie da się odtworzyć", state.NotCorrectable);
+        var correction = await client.PostAsJsonAsync("/api/invoices", new SaveInvoiceRequest
+        {
+            CorrectedInvoiceId = imported.Id, CorrectionReason = "Zwrot", CorrectionType = CorrectionType.CorrectionDate,
+            IssueDate = new DateOnly(2026, 11, 10), PaymentMethod = PaymentMethod.Transfer,
+            Items = [new SaveInvoiceItemRequest { Name = "Serwis", Unit = "szt.", Quantity = 1, UnitNetPrice = 90m, VatRate = VatRate.Rate23 }]
+        });
+        Assert.Equal(HttpStatusCode.Conflict, correction.StatusCode);
+    }
+
     [Fact]
     public async Task DwieFirmyOTymSamymNip_ImportujaTeSameFakturyNiezaleznie()
     {

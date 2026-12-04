@@ -156,12 +156,17 @@ public sealed class Fa3XmlGenerator(TimeProvider timeProvider)
         // a wiersze stanu przed korektą oznaczone są znacznikiem StanPrzed
         IReadOnlyList<VatRateSummary> summary;
         decimal totalGross;
+        CorrectionTotals? correctionTotals = null;
         if (correction)
         {
+            // Stan przed korektą z kwot zapisanych na fakturze (np. netto po rabacie z dokumentu), nie przeliczany (FAK-1)
             var c = InvoiceCalculator.CalculateCorrection(
-                items.Where(i => i.BeforeCorrection).Select(Input), items.Where(i => !i.BeforeCorrection).Select(Input));
+                InvoiceCalculator.FromStored(items.Where(i => i.BeforeCorrection)
+                    .Select(i => new InvoiceCalculator.StoredLine(i.VatRate, i.NetAmount, i.VatAmount, i.GrossAmount))),
+                items.Where(i => !i.BeforeCorrection).Select(Input));
             summary = c.Difference;
             totalGross = c.TotalGross;
+            correctionTotals = c;
         }
         else
         {
@@ -180,7 +185,11 @@ public sealed class Fa3XmlGenerator(TimeProvider timeProvider)
 
         // Waluta obca: kwoty w walucie faktury, a podatek dodatkowo w PLN (P_14_xW) i kurs w wierszach (D43)
         var rate = invoice.Currency == "PLN" ? (decimal?)null : invoice.ExchangeRate;
-        WriteVatSummary(w, summary, rate);
+        // Podatek w PLN: na korekcie różnica stanów po i przed przeliczonych osobno (FAK-5)
+        var pln = rate is { } er
+            ? correctionTotals is { } ct ? InvoiceCalculator.CorrectionVatInPln(ct, er) : InvoiceCalculator.VatInPln(summary, er)
+            : null;
+        WriteVatSummary(w, summary, rate, pln);
         Element(w, "P_15", Money(totalGross));
 
         WriteAnnotations(w, invoice, items);
@@ -188,7 +197,9 @@ public sealed class Fa3XmlGenerator(TimeProvider timeProvider)
         if (correction) WriteCorrectedInvoice(w, invoice);
 
         for (var n = 0; n < items.Count; n++)
-            WriteLine(w, n + 1, items[n], InvoiceCalculator.CalculateLine(Input(items[n])), rate);
+            WriteLine(w, n + 1, items[n], items[n].BeforeCorrection
+                ? new LineResult(items[n].NetAmount, items[n].VatAmount, items[n].GrossAmount) // P_11 stanu przed - z dokumentu
+                : InvoiceCalculator.CalculateLine(Input(items[n])), rate);
 
         // Płatność na korekcie tylko przy dopłacie; zwrot nadpłaty nie ma terminu płatności dla nabywcy
         if (!correction || totalGross > 0) WritePayment(w, invoice);
@@ -214,9 +225,10 @@ public sealed class Fa3XmlGenerator(TimeProvider timeProvider)
     /// Podsumowanie per stawka (P_13_x - netto, P_14_x - podatek). Pary pól występują wyłącznie dla stawek
     /// użytych na fakturze, w kolejności wymaganej przez schemat.
     /// </summary>
-    private static void WriteVatSummary(XmlWriter w, IReadOnlyList<VatRateSummary> byVatRate, decimal? exchangeRate)
+    private static void WriteVatSummary(XmlWriter w, IReadOnlyList<VatRateSummary> byVatRate, decimal? exchangeRate,
+        IReadOnlyList<VatRateSummary>? vatInPln)
     {
-        var pln = exchangeRate is { } er ? InvoiceCalculator.VatInPln(byVatRate, er) : [];
+        var pln = vatInPln ?? [];
         decimal Net(params VatRate[] rates) => byVatRate.Where(s => rates.Contains(s.VatRate)).Sum(s => s.Net);
         decimal Vat(params VatRate[] rates) => byVatRate.Where(s => rates.Contains(s.VatRate)).Sum(s => s.Vat);
         bool Used(params VatRate[] rates) => byVatRate.Any(s => rates.Contains(s.VatRate));

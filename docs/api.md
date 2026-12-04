@@ -56,6 +56,7 @@ po polsku.
 | DELETE | `/api/invoices/{id}` | Usunięcie faktury (tylko szkic lub faktura odrzucona); 409 - faktura jest wzorem faktury cyklicznej (D39) |
 | POST | `/api/invoices/{id}/send` | Wysłanie faktury do KSeF (body: `version`); 202 i status `Pending`, dalej asynchronicznie - zob. `docs/integracja-ksef.md` |
 | GET | `/api/invoices/{id}/upo` | UPO faktury przyjętej przez KSeF (404, jeśli jeszcze niedostępne) |
+| GET | `/api/invoices/{id}/correction-state` | Stan faktury do korekty: pozycje po ostatniej korekcie **przyjętej** przez KSeF (według chwili przyjęcia) z kwotami zapisanymi, `pendingCorrection`, `notCorrectable` - powód, gdy faktury spoza aplikacji nie da się skorygować (D59) |
 | POST | `/api/invoices/{id}/ksef-check` | „Sprawdź ponownie w KSeF” / „Pobierz UPO z KSeF”: krok wysyłki od razu, także po zakończeniu automatycznych prób; 204 (stan: `GET /api/invoices/{id}`), 409 - faktura ma już status końcowy i UPO, 429 - sprawdzana mniej niż 30 s temu (D58). `lastSubmission` w szczegółach faktury ma pola `needsAttention` (wymaga wyjaśnienia) i `autoChecking` (aplikacja sama jeszcze sprawdza) |
 | GET | `/api/company/ksef` | Stan integracji z KSeF (czy token jest skonfigurowany; sam token nigdy nie jest zwracany) |
 | PUT | `/api/company/ksef/token` | Zapis tokenu KSeF po weryfikacji w KSeF (400, jeśli KSeF go odrzuci) |

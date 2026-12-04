@@ -205,6 +205,17 @@ public static class InvoiceEndpoints
             })
             .WithSummary("Wysłanie faktury do KSeF (asynchronicznie; status Pending do czasu odpowiedzi KSeF)");
 
+        group.MapGet("/{id:int}/correction-state", async (int id, CurrentCompany current, AppDbContext db, CancellationToken ct) =>
+            {
+                if (await current.FindAsync(ct) is not { } company) return ApiErrors.CompanyRequired();
+                var original = await db.Invoices.AsNoTracking().Include(i => i.Items)
+                    .SingleOrDefaultAsync(i => i.Id == id && i.CompanyId == company.Id, ct);
+                if (original is null) return ApiErrors.NotFound("faktura");
+                var state = await CurrentStateAsync(db, original, 0, ct);
+                return Results.Ok(new CorrectionStateDto(state.Items.Select((x, n) => x.ToDto(n + 1)).ToList(), state.PendingCorrection, state.NotCorrectable));
+            })
+            .WithSummary("Aktualny stan faktury do korekty: pozycje po ostatniej przyjętej korekcie (kwoty zapisane) i czy korekta jest możliwa");
+
         group.MapPost("/{id:int}/ksef-check", async (int id, CurrentCompany current, AppDbContext db, KsefSubmissionProcessor processor,
                 TimeProvider time, CancellationToken ct) =>
             {
@@ -462,6 +473,7 @@ public static class InvoiceEndpoints
                 return ApiErrors.Validation(nameof(request.IssueDate), "Data wystawienia korekty nie może być wcześniejsza niż data faktury korygowanej.");
 
             var state = await CurrentStateAsync(db, original, invoice.Id, ct);
+            if (state.NotCorrectable is { } reason) return ApiErrors.Conflict(reason);
             if (state.PendingCorrection)
                 return ApiErrors.Conflict("Poprzednia korekta tej faktury jest przetwarzana przez KSeF. Wystaw kolejną po jej przyjęciu.");
             before = state.Items;
@@ -577,8 +589,8 @@ public static class InvoiceEndpoints
 
         if (before is not null)
         {
-            var correction = InvoiceCalculator.CalculateCorrection(
-                before.Select(b => new LineInput(b.Quantity, b.UnitNetPrice, b.VatRate)), afterInputs);
+            // Stan przed korektą z kwot zapisanych na fakturze (np. netto po rabacie z dokumentu), nie przeliczany (FAK-1)
+            var correction = InvoiceCalculator.CalculateCorrection(InvoiceCalculator.FromStored(before.Select(Mapping.Stored)), afterInputs);
             invoice.TotalNet = correction.TotalNet;
             invoice.TotalVat = correction.TotalVat;
             invoice.TotalGross = correction.TotalGross;
@@ -593,20 +605,47 @@ public static class InvoiceEndpoints
         return null;
     }
 
-    /// <summary>Aktualny stan pozycji faktury: po ostatniej korekcie przekazanej do KSeF albo stan pierwotny.</summary>
-    internal static async Task<(List<InvoiceItem> Items, bool PendingCorrection)> CurrentStateAsync(
-        AppDbContext db, Invoice original, int exceptCorrectionId, CancellationToken ct)
-    {
-        var corrections = await db.Invoices.AsNoTracking().Include(c => c.Items)
-            .Where(c => c.CorrectedInvoiceId == original.Id && c.Id != exceptCorrectionId
-                        && (c.Status == InvoiceStatus.Pending || c.Status == InvoiceStatus.Accepted))
-            .OrderByDescending(c => c.Id)
-            .ToListAsync(ct);
+    /// <summary>Stan faktury do korekty: pozycje, czy inna korekta jest w toku, ewentualny powód braku możliwości korekty.</summary>
+    internal sealed record CorrectionState(List<InvoiceItem> Items, bool PendingCorrection, string? NotCorrectable);
 
-        var items = corrections.FirstOrDefault(c => c.Status == InvoiceStatus.Accepted) is { } last
-            ? last.Items.Where(x => !x.BeforeCorrection)
-            : original.Items.Where(x => !x.BeforeCorrection);
-        return (items.OrderBy(x => x.Position).ToList(), corrections.Any(c => c.Status == InvoiceStatus.Pending));
+    /// <summary>
+    /// Aktualny stan pozycji faktury: po ostatniej korekcie PRZYJĘTEJ przez KSeF (według chwili przyjęcia, nie kolejności
+    /// utworzenia szkicu - FAK-2) albo stan pierwotny. Kwoty stanu są brane z zapisanych pozycji (FAK-1). Faktura
+    /// wystawiona poza aplikacją, której kwot nie da się odtworzyć z pozycji (np. ceny brutto, inna metoda liczenia VAT,
+    /// korekta bez stanu przed), nie może być korygowana w aplikacji (D59).
+    /// </summary>
+    internal static async Task<CorrectionState> CurrentStateAsync(AppDbContext db, Invoice original, int exceptCorrectionId, CancellationToken ct)
+    {
+        // Dwa wąskie zapytania (PERF-12): czy jakaś korekta jest w toku i ostatnia przyjęta z pozycjami; warunek firmy (ISO-6)
+        var corrections = db.Invoices.AsNoTracking()
+            .Where(c => c.CompanyId == original.CompanyId && c.CorrectedInvoiceId == original.Id && c.Id != exceptCorrectionId);
+        var pending = await corrections.AnyAsync(c => c.Status == InvoiceStatus.Pending, ct);
+        var last = await corrections.Include(c => c.Items)
+            .Where(c => c.Status == InvoiceStatus.Accepted)
+            .OrderByDescending(c => c.KsefAcceptedAt).ThenByDescending(c => c.Id)
+            .FirstOrDefaultAsync(ct);
+
+        string? notCorrectable = null;
+        List<InvoiceItem> items;
+        if (last is not null)
+        {
+            items = last.Items.Where(x => !x.BeforeCorrection).OrderBy(x => x.Position).ToList();
+            if (!last.Items.Any(x => x.BeforeCorrection))
+                notCorrectable = $"Ostatnia korekta tej faktury ({last.Number}) nie zawiera stanu przed korektą (wystawiono ją poza aplikacją "
+                                 + "metodą różnicową) - aplikacja nie odtworzy aktualnych kwot. Wystaw korektę w programie, w którym wystawiono poprzednią.";
+        }
+        else
+        {
+            items = original.Items.Where(x => !x.BeforeCorrection).OrderBy(x => x.Position).ToList();
+            if (original.Origin != InvoiceOrigin.App)
+            {
+                var stored = InvoiceCalculator.FromStored(items.Select(Mapping.Stored));
+                if (stored.TotalNet != original.TotalNet || stored.TotalVat != original.TotalVat)
+                    notCorrectable = "Kwot tej faktury (wystawionej poza aplikacją) nie da się odtworzyć z jej pozycji - np. ceny brutto "
+                                     + "albo inna metoda liczenia VAT. Wystaw korektę w programie, w którym wystawiono fakturę.";
+            }
+        }
+        return new CorrectionState(items, pending, notCorrectable);
     }
 
     /// <summary>
@@ -616,7 +655,7 @@ public static class InvoiceEndpoints
     private static async Task<IResult?> CheckCorrectionStateAsync(AppDbContext db, Invoice correction, CancellationToken ct)
     {
         var original = await db.Invoices.AsNoTracking().Include(i => i.Items)
-            .SingleAsync(i => i.Id == correction.CorrectedInvoiceId, ct);
+            .SingleAsync(i => i.Id == correction.CorrectedInvoiceId && i.CompanyId == correction.CompanyId, ct);
         var state = await CurrentStateAsync(db, original, correction.Id, ct);
         if (state.PendingCorrection)
             return ApiErrors.Conflict("Inna korekta tej faktury jest przetwarzana przez KSeF. Wyślij tę korektę po jej przyjęciu.");
@@ -624,7 +663,8 @@ public static class InvoiceEndpoints
         var before = correction.Items.Where(x => x.BeforeCorrection).OrderBy(x => x.Position).ToList();
         var same = before.Count == state.Items.Count && before.Zip(state.Items).All(p =>
             p.First.Name == p.Second.Name && p.First.Unit == p.Second.Unit && p.First.Quantity == p.Second.Quantity
-            && p.First.UnitNetPrice == p.Second.UnitNetPrice && p.First.VatRate == p.Second.VatRate);
+            && p.First.UnitNetPrice == p.Second.UnitNetPrice && p.First.VatRate == p.Second.VatRate
+            && p.First.NetAmount == p.Second.NetAmount);
         return same ? null : ApiErrors.Conflict(
             "Po zapisaniu tej korekty KSeF przyjął inną korektę tej faktury. Otwórz edycję korekty i zapisz ją ponownie, aby uwzględnić aktualny stan.");
     }

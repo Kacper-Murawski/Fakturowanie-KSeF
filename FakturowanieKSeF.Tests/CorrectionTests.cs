@@ -181,6 +181,40 @@ public class CorrectionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private static async Task<string> Error(HttpResponseMessage response) => Regex.Unescape(await response.Content.ReadAsStringAsync());
 
     [Fact]
+    public async Task KolejnaKorekta_StanPrzedZKorektyPrzyjetejJakoOstatnia_NieZNajwiekszymId()
+    {
+        // FAK-2: szkic K1 (cena 120) utworzony przed K2 (cena 100); K2 przyjęta pierwsza, K1 - później
+        var (client, original) = await AcceptedInvoiceAsync();
+        var k1 = (await (await client.PostAsJsonAsync("/api/invoices", PriceDecrease(original, 120m))).Content.ReadFromJsonAsync<InvoiceDto>())!;
+        var k2 = (await (await client.PostAsJsonAsync("/api/invoices", PriceDecrease(original, 100m))).Content.ReadFromJsonAsync<InvoiceDto>())!;
+        (await client.PostAsJsonAsync($"/api/invoices/{k2.Id}/send", new SendInvoiceRequest { Version = k2.Version })).EnsureSuccessStatusCode();
+        await ProcessAsync();
+
+        // K1 trzeba zapisać ponownie (stan przed = 100 po przyjęciu K2), potem przyjęta później niż K2
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync($"/api/invoices/{k1.Id}/send", new SendInvoiceRequest { Version = k1.Version })).StatusCode);
+        var resaved = await client.PutAsJsonAsync($"/api/invoices/{k1.Id}", WithVersion(PriceDecrease(original, 120m), k1.Version));
+        resaved.EnsureSuccessStatusCode();
+        var k1Saved = (await resaved.Content.ReadFromJsonAsync<InvoiceDto>())!;
+        factory.Time.Advance(TimeSpan.FromMinutes(1)); // przyjęcie K1 później niż K2
+        (await client.PostAsJsonAsync($"/api/invoices/{k1.Id}/send", new SendInvoiceRequest { Version = k1Saved.Version })).EnsureSuccessStatusCode();
+        await ProcessAsync();
+        Assert.Equal(InvoiceStatus.Accepted, (await client.GetFromJsonAsync<InvoiceDto>($"/api/invoices/{k1.Id}"))!.Status);
+
+        // Stan bieżący to K1 (cena 120), mimo że K2 ma większe Id - kolejna korekta liczy się od 120 (dawniej od 100)
+        var state = (await client.GetFromJsonAsync<CorrectionStateDto>($"/api/invoices/{original.Id}/correction-state"))!;
+        Assert.Equal(120m, state.Items.Single(i => i.Name == "Usługa programistyczna").UnitNetPrice);
+        var k3 = (await (await client.PostAsJsonAsync("/api/invoices", PriceDecrease(original, 90m))).Content.ReadFromJsonAsync<InvoiceDto>())!;
+        Assert.Equal(-369.00m, k3.TotalGross); // 10 × (90 - 120) × 1,23
+    }
+
+    private static SaveInvoiceRequest WithVersion(SaveInvoiceRequest request, uint version)
+    {
+        request.Version = version;
+        return request;
+    }
+
+    [Fact]
     public async Task Korekta_Utworzenie_Wysylka_IPowiazanieZFakturaKorygowana()
     {
         var (client, original) = await AcceptedInvoiceAsync();
