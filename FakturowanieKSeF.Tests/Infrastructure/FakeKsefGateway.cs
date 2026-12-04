@@ -117,6 +117,6 @@ public sealed class FakeKsefGateway : IKsefGateway
         Task.FromResult(UpoReady ? $"<Potwierdzenie><NumerKSeFDokumentu>{ksefNumber}</NumerKSeFDokumentu></Potwierdzenie>" : null);
 
     /// <summary>Numer KSeF w formacie zgodnym z typem TNumerKSeF (NIP-RRRRMMDD-12 znaków hex-2 znaki hex).</summary>
-    private static string KsefNumber(string nip, string invoiceReferenceNumber) =>
+    public static string KsefNumber(string nip, string invoiceReferenceNumber) =>
         $"{nip}-20261101-{int.Parse(invoiceReferenceNumber["FAKTURA-".Length..]):X12}-00";
 }

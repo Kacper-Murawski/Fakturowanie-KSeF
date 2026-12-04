@@ -164,6 +164,27 @@ public class IssuedImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task DwieFirmyOTymSamymNip_ImportujaTeSameFakturyNiezaleznie()
+    {
+        // Np. właściciel i biuro rachunkowe na osobnych kontach (D56) - numer KSeF unikalny tylko w obrębie firmy (ISO-1)
+        var nip = TestUsers.RandomNip();
+        var clientA = await factory.CreateClientWithCompanyAsync(nip);
+        var clientB = await factory.CreateClientWithCompanyAsync(nip);
+        foreach (var c in new[] { clientA, clientB })
+            (await c.PostAsync("/api/company/ksef/test-token", null)).EnsureSuccessStatusCode();
+        var ksefNumber = PublishExternal(nip, "WSPOLNA/1/2026", 100m);
+
+        foreach (var c in new[] { clientA, clientB })
+        {
+            var result = await c.PostAsync("/api/invoices/import-from-ksef", null);
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            Assert.Equal(1, (await result.Content.ReadFromJsonAsync<SyncResultDto>())!.Downloaded);
+            var list = (await c.GetFromJsonAsync<PagedResult<InvoiceListItemDto>>("/api/invoices"))!;
+            Assert.Equal(ksefNumber, (await c.GetFromJsonAsync<InvoiceDto>($"/api/invoices/{list.Items.Single().Id}"))!.KsefNumber);
+        }
+    }
+
+    [Fact]
     public async Task RecznyImport_WymagaTokenu_JestOgraniczonyCzasowo_IDotyczyTylkoWlasnejFirmy()
     {
         var noToken = await factory.CreateClientWithCompanyAsync(TestUsers.RandomNip());

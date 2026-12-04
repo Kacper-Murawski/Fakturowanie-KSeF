@@ -148,9 +148,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IDataProtectionK
                 .IsUnique()
                 .HasFilter("\"IsDeleted\" = false AND \"Origin\" = 'App'");
             e.Property(i => i.Origin).HasConversion<string>().HasMaxLength(20).HasDefaultValue(InvoiceOrigin.App);
-            e.HasIndex(i => new { i.CompanyId, i.KsefNumber });
-
-            e.HasIndex(i => i.KsefNumber).IsUnique().HasFilter("\"KsefNumber\" IS NOT NULL");
+            // Numer KSeF unikalny w obrębie firmy (ISO-1, D56): kilka firm w aplikacji może mieć ten sam NIP (np. właściciel
+            // i biuro rachunkowe na osobnych kontach) i każda z nich importuje te same faktury z KSeF. Indeks globalny
+            // pozwalał jednej firmie zająć numer innej i zatrzymać jej wysyłki.
+            e.HasIndex(i => new { i.CompanyId, i.KsefNumber }).IsUnique().HasFilter("\"KsefNumber\" IS NOT NULL");
             e.HasIndex(i => new { i.CompanyId, i.IssueDate });
 
             e.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);

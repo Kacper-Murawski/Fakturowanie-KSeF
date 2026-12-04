@@ -1323,3 +1323,21 @@ pakiet `Microsoft.Extensions.TimeProvider.Testing` (dodatkowa zależność - wł
 **Uzasadnienie:** testy są powtarzalne niezależnie od daty uruchomienia, a reguły zależne od czasu (terminy płatności,
 okna synchronizacji, przypomnienia) można sprawdzać przesuwając zegar zamiast zmieniać dane w bazie.
 
+## D56. Ten sam NIP w kilku firmach, numer KSeF unikalny w obrębie firmy (ISO-1)
+
+**Kontekst:** przegląd kodu (ISO-1, krytyczne) wykazał, że numer KSeF faktury był unikalny w całej tabeli faktur,
+a NIP firmy nie. Gdy firma B o tym samym NIP zaimportowała z KSeF fakturę firmy A, zanim A zapisała jej numer KSeF,
+zapis A naruszał indeks i zatrzymywał przetwarzanie wysyłek do KSeF wszystkich firm; import drugiej firmy o tym samym
+NIP był trwale blokowany (409).
+
+**Decyzja (wybór autora):** kilka firm w aplikacji może mieć ten sam NIP (np. właściciel i biuro rachunkowe na osobnych
+kontach; w testowym KSeF token dla NIP może wygenerować każdy). Numer KSeF jest unikalny w obrębie firmy - indeks
+`(CompanyId, KsefNumber)` zamiast globalnego. Każda firma importuje te same faktury niezależnie.
+
+**Alternatywy:** unikalny NIP firmy w całej aplikacji (drugie konto dostaje komunikat i prosi właściciela o zaproszenie,
+D46) - wymagałby sprawdzenia istniejących danych i blokowałby osobne konta tej samej firmy.
+
+**Uzasadnienie:** dane jednej firmy (także numery KSeF) nie mogą wpływać na działanie innej - indeks w obrębie firmy
+zamyka tę ścieżkę bez ograniczania modelu kont. Izolację błędów zapisu w usługach w tle (żeby żaden pojedynczy błąd
+nie zatrzymywał kolejki) dodaje osobna poprawka (ISO-2, KSEF-6).
+
