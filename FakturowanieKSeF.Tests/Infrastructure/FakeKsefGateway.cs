@@ -10,6 +10,9 @@ public sealed class FakeKsefGateway : IKsefGateway
 {
     public const string ValidToken = "token-testowy-poprawny";
 
+    /// <summary>Zegar atrapy - ten sam co aplikacji (daty przyjęcia faktur w KSeF).</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
     private int _counter;
 
     /// <summary>Kolejne odpowiedzi na odpytanie o status (gdy pusta - faktura przyjęta).</summary>
@@ -32,6 +35,9 @@ public sealed class FakeKsefGateway : IKsefGateway
     public DateTimeOffset? Hwm { get; set; }
 
     public Exception? DownloadFailure { get; set; }
+
+    /// <summary>Wywoływane przy pobraniu faktury - np. symulacja równoległej synchronizacji zapisującej tę samą fakturę.</summary>
+    public Action<string, string>? OnDownload { get; set; }
 
     public List<(string Nip, DateTimeOffset From, int Page)> Queries { get; } = [];
     public int Downloads { get; private set; }
@@ -61,7 +67,7 @@ public sealed class FakeKsefGateway : IKsefGateway
 
         return Task.FromResult(StatusResponses.Count > 0
             ? StatusResponses.Dequeue()
-            : new KsefInvoiceStatus(200, "Sukces", [], KsefNumber(nip, invoiceReferenceNumber), DateTimeOffset.UtcNow));
+            : new KsefInvoiceStatus(200, "Sukces", [], KsefNumber(nip, invoiceReferenceNumber), Clock.GetUtcNow()));
     }
 
     public Task CloseSessionAsync(string nip, string ksefToken, string sessionReferenceNumber, CancellationToken ct = default)
@@ -103,6 +109,7 @@ public sealed class FakeKsefGateway : IKsefGateway
     {
         if (DownloadFailure is not null) throw DownloadFailure;
         Downloads++;
+        OnDownload?.Invoke(nip, ksefNumber);
         var source = Received.TryGetValue(nip, out var received) && received.Any(x => x.Meta.KsefNumber == ksefNumber)
             ? received
             : Issued[nip];
@@ -114,6 +121,6 @@ public sealed class FakeKsefGateway : IKsefGateway
         Task.FromResult(UpoReady ? $"<Potwierdzenie><NumerKSeFDokumentu>{ksefNumber}</NumerKSeFDokumentu></Potwierdzenie>" : null);
 
     /// <summary>Numer KSeF w formacie zgodnym z typem TNumerKSeF (NIP-RRRRMMDD-12 znaków hex-2 znaki hex).</summary>
-    private static string KsefNumber(string nip, string invoiceReferenceNumber) =>
+    public static string KsefNumber(string nip, string invoiceReferenceNumber) =>
         $"{nip}-20261101-{int.Parse(invoiceReferenceNumber["FAKTURA-".Length..]):X12}-00";
 }

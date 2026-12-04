@@ -69,7 +69,13 @@ public static class RecurringInvoiceEndpoints
                     return ApiErrors.Validation(nameof(request.NextIssueDate), "Data najbliższego wystawienia nie może być w przeszłości.");
 
                 Apply(schedule, request);
-                if (schedule.IsActive) schedule.LastError = null; // wznowienie po wstrzymaniu
+                if (schedule.IsActive)
+                {
+                    // Wznowienie po wstrzymaniu - licznik dni z błędem od zera
+                    schedule.LastError = null;
+                    schedule.FailedDays = 0;
+                    schedule.LastFailedOn = null;
+                }
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(RecurringInvoices.ToDto(schedule));
             })

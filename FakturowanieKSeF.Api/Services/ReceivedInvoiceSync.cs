@@ -1,4 +1,5 @@
 using FakturowanieKSeF.Api.Data;
+using FakturowanieKSeF.Api.Infrastructure;
 using FakturowanieKSeF.Contracts.Dtos;
 using FakturowanieKSeF.Ksef;
 using FakturowanieKSeF.Models;
@@ -39,13 +40,15 @@ public sealed class ReceivedInvoiceSync(
         if (company.KsefTokenEncrypted is null)
             throw new KsefAuthenticationException("Firma nie ma skonfigurowanego tokenu KSeF.");
 
-        var token = tokenProtector.Unprotect(company.KsefTokenEncrypted);
         var now = time.GetUtcNow();
         var from = company.ReceivedInvoicesSyncedUntil is { } synced
             ? new DateTimeOffset(DateTime.SpecifyKind(synced, DateTimeKind.Utc))
             : now.AddDays(-InitialDays);
 
+        // Chwila synchronizacji zapisana od razu - także gdy dalej wystąpi błąd, firma wraca do kolejki po zwykłym
+        // odstępie (15 min), a nie przy każdym przebiegu usługi (KSEF-6)
         company.ReceivedInvoicesLastSyncAt = now.UtcDateTime;
+        await db.SaveChangesAsync(ct);
         DateTimeOffset? checkpoint = null; // data trwałego zapisu, do której wszystko jest już w bazie
         var downloaded = 0;
         var complete = false;
@@ -53,6 +56,8 @@ public sealed class ReceivedInvoiceSync(
 
         try
         {
+            // Odszyfrowanie w bloku try: nieczytelny token (np. utracony klucz) to błąd tej firmy zapisany przy niej
+            var token = tokenProtector.Unprotect(company.KsefTokenEncrypted);
             for (var pageNo = 0; pageNo < MaxPagesPerSync; pageNo++)
             {
                 var page = await gateway.QueryReceivedInvoicesAsync(company.Nip, token, from, pageNo, PageSize, ct);
@@ -91,9 +96,22 @@ public sealed class ReceivedInvoiceSync(
                             DownloadedAt = time.GetUtcNow().UtcDateTime
                         };
                         db.ReceivedInvoices.Add(received);
-                        added.Add(received);
-                        await db.SaveChangesAsync(ct); // każda faktura zapisana trwale - przerwanie niczego nie gubi
-                        downloaded++;
+                        try
+                        {
+                            await db.SaveChangesAsync(ct); // każda faktura zapisana trwale - przerwanie niczego nie gubi
+                            added.Add(received);
+                            downloaded++;
+                        }
+                        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
+                        {
+                            // Równoległa synchronizacja (cykliczna i ręczna) zapisała tę fakturę wcześniej - jest już w bazie
+                            DbErrors.Detach(db, received);
+                        }
+                        catch (DbUpdateException)
+                        {
+                            DbErrors.Detach(db, received); // inaczej końcowy zapis stanu synchronizacji też by się nie udał
+                            throw;
+                        }
                     }
 
                     checkpoint = meta.PermanentStorageDate;
@@ -169,29 +187,11 @@ public sealed class ReceivedInvoicesWorker(IServiceScopeFactory scopes, IConfigu
             return;
         }
 
-        var interval = TimeSpan.FromMinutes(Math.Max(15, configuration.GetValue("Ksef:Receive:IntervalMinutes", 15)));
-
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                using var scope = scopes.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var sync = scope.ServiceProvider.GetRequiredService<ReceivedInvoiceSync>();
-                var due = time.GetUtcNow().UtcDateTime - interval;
-
-                var companies = await db.Companies
-                    .Where(c => c.KsefTokenEncrypted != null && (c.ReceivedInvoicesLastSyncAt == null || c.ReceivedInvoicesLastSyncAt < due))
-                    .ToListAsync(stoppingToken);
-
-                var import = scope.ServiceProvider.GetRequiredService<IssuedInvoiceImport>();
-                foreach (var company in companies)
-                {
-                    await sync.SyncAsync(company, stoppingToken);
-                    // Faktury sprzedażowe wystawione poza aplikacją (D44) - w tym samym cyklu, osobny punkt kontrolny
-                    if (configuration.GetValue("Ksef:ImportIssued:Enabled", true))
-                        await import.SyncAsync(company, stoppingToken);
-                }
+                await RunCycleAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -203,6 +203,52 @@ public sealed class ReceivedInvoicesWorker(IServiceScopeFactory scopes, IConfigu
             }
 
             await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken).ContinueWith(_ => { });
+        }
+    }
+
+    /// <summary>
+    /// Jeden cykl: synchronizacja wszystkich firm, którym minął odstęp. Każda firma w osobnym zakresie (własny kontekst
+    /// bazy) i z własną obsługą błędów - błąd jednej firmy (np. nieczytelny token, błąd zapisu) nie pomija pozostałych
+    /// (ISO-2, KSEF-6). Zwraca liczbę obsłużonych firm.
+    /// </summary>
+    public async Task<int> RunCycleAsync(CancellationToken ct = default)
+    {
+        var interval = TimeSpan.FromMinutes(Math.Max(15, configuration.GetValue("Ksef:Receive:IntervalMinutes", 15)));
+        List<int> companyIds;
+        using (var scope = scopes.CreateScope())
+        {
+            var due = time.GetUtcNow().UtcDateTime - interval;
+            companyIds = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Companies
+                .Where(c => c.KsefTokenEncrypted != null && (c.ReceivedInvoicesLastSyncAt == null || c.ReceivedInvoicesLastSyncAt < due))
+                .OrderBy(c => c.Id)
+                .Select(c => c.Id)
+                .ToListAsync(ct);
+        }
+
+        foreach (var companyId in companyIds)
+        {
+            await RunForCompanyAsync(companyId, "faktur otrzymanych",
+                (scope, company) => scope.ServiceProvider.GetRequiredService<ReceivedInvoiceSync>().SyncAsync(company, ct), ct);
+            // Faktury sprzedażowe wystawione poza aplikacją (D44) - w tym samym cyklu, osobny punkt kontrolny
+            if (configuration.GetValue("Ksef:ImportIssued:Enabled", true))
+                await RunForCompanyAsync(companyId, "faktur wystawionych",
+                    (scope, company) => scope.ServiceProvider.GetRequiredService<IssuedInvoiceImport>().SyncAsync(company, ct), ct);
+        }
+        return companyIds.Count;
+    }
+
+    private async Task RunForCompanyAsync(int companyId, string what, Func<IServiceScope, Company, Task> sync, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var company = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Companies.SingleOrDefaultAsync(c => c.Id == companyId, ct);
+            if (company?.KsefTokenEncrypted is null) return;
+            await sync(scope, company);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Synchronizacja {What} firmy {CompanyId} nie powiodła się - pozostałe firmy są obsługiwane dalej", what, companyId);
         }
     }
 }

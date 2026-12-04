@@ -297,11 +297,12 @@ public static class InvoiceEndpoints
             })
             .WithSummary("Pobranie z KSeF faktur sprzedażowych wystawionych poza aplikacją (nie częściej niż raz na minutę) - D44");
 
-        group.MapGet("/next-number", async (DateOnly? issueDate, InvoiceKind? kind, CurrentCompany current, InvoiceNumbering numbering, CancellationToken ct) =>
+        group.MapGet("/next-number", async (DateOnly? issueDate, InvoiceKind? kind, CurrentCompany current, InvoiceNumbering numbering,
+                TimeProvider time, CancellationToken ct) =>
             {
                 if (await current.FindAsync(ct) is not { } company) return ApiErrors.CompanyRequired();
 
-                var number = await numbering.NextAsync(company.Id, issueDate ?? DateOnly.FromDateTime(DateTime.Today), kind ?? InvoiceKind.Vat, ct);
+                var number = await numbering.NextAsync(company.Id, issueDate ?? PolishDate.Today(time), kind ?? InvoiceKind.Vat, ct);
                 return Results.Ok(new { number });
             })
             .WithSummary("Propozycja kolejnego numeru faktury");

@@ -25,8 +25,8 @@ public class RecurringScheduleTests
 /// <summary>Faktury cykliczne: harmonogramy, tworzenie szkiców, reguły, powiadomienia, izolacja.</summary>
 public class RecurringInvoiceApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
-    private static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,
-        TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw")).DateTime);
+    /// <summary>„Dziś” według zegara aplikacji w testach (czas polski).</summary>
+    private DateOnly Today => factory.Time.Today;
 
     /// <summary>Firma z kontrahentem i fakturą-wzorem przyjętą w KSeF (termin 14 dni).</summary>
     private async Task<(HttpClient Client, InvoiceDto Template, CustomerDto Customer)> TemplateAsync()

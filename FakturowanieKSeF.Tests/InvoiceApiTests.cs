@@ -127,7 +127,8 @@ public class InvoiceApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(1845m, updated.TotalGross);
         Assert.Equal(invoice.Number, updated.Number);
 
-        // Ponowny zapis ze starą wersją (np. druga karta przeglądarki) - konflikt
+        // Ponowny zapis ze starą wersją (np. druga karta przeglądarki z inną zmianą) - konflikt
+        edit.Items[0].Quantity = 3;
         var stale = await client.PutAsJsonAsync($"/api/invoices/{invoice.Id}", edit);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
     }

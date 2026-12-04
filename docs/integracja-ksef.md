@@ -124,6 +124,12 @@ oraz ręcznie przyciskiem „Pobierz z KSeF”, nie częściej niż raz na minut
 **Limity:** jedna synchronizacja wykonuje maksymalnie 3 zapytania o metadane i 40 pobrań faktur.
 Limity KSeF to 20 zapytań i 64 pobrania na godzinę. Pozostałe faktury są pobierane w kolejnym przebiegu.
 
+**Odporność na błędy (D57):** usługa cykliczna obsługuje każdą firmę w osobnym kontekście bazy i z własną obsługą
+błędów - błąd jednej firmy (np. nieczytelny token, błąd zapisu) jest zapisywany przy niej i nie pomija pozostałych.
+Chwila synchronizacji jest zapisywana na początku, więc po błędzie firma wraca do kolejki po zwykłym odstępie (15 min),
+a nie przy każdym przebiegu. Faktura zapisana w międzyczasie przez równoległą synchronizację (ręczną obok cyklicznej)
+jest traktowana jako już pobrana - bez błędu i bez duplikatu.
+
 **Odczyt:** listy, wyszukiwanie i podgląd korzystają wyłącznie z lokalnej bazy. MF wprost odradza wywołania KSeF
 przy każdej akcji użytkownika. Treść faktury do podglądu odczytuje z XML `Fa3InvoiceReader`.
 Czytnik szuka elementów po nazwach lokalnych, więc obsługuje FA(3) i FA(2), a przetwarzanie DTD jest wyłączone (XXE).

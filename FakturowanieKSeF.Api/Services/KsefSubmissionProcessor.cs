@@ -57,7 +57,17 @@ public sealed class KsefSubmissionProcessor(
                 RecordFailure(submission, ex);
             }
 
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex)
+            {
+                // Błąd zapisu jednej wysyłki nie może zatrzymać kolejki pozostałych (ISO-2); zmiany tej wysyłki są
+                // odrzucane, a jej stan w bazie pozostaje jak przed przebiegiem - kolejny przebieg spróbuje ponownie
+                logger.LogError(ex, "Nie udało się zapisać stanu wysyłki {SubmissionId} faktury {InvoiceId}", submission.Id, submission.InvoiceId);
+                await Infrastructure.DbErrors.DiscardChangesAsync(db, ct);
+            }
         }
 
         return open.Count;

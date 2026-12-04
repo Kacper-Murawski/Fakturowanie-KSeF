@@ -24,6 +24,9 @@ public sealed class E2EAppFactory : ApiFactory
 {
     public E2EAppFactory() => UseKestrel(0); // losowy wolny port
 
+    /// <summary>Przeglądarka używa prawdziwej daty - serwer też (zatrzymany zegar tylko w testach API).</summary>
+    protected override bool UseRealClock => true;
+
     protected override IEnumerable<KeyValuePair<string, string?>> AdditionalSettings() =>
     [
         new("Ksef:Worker:Enabled", "true"),

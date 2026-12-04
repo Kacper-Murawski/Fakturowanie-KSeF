@@ -117,7 +117,7 @@ erDiagram
         string CorrectedInvoiceKsefNumber "kopia - NrKSeFFaKorygowanej"
         string CorrectionReason "PrzyczynaKorekty"
         string CorrectionType "TypKorekty"
-        string KsefNumber "unikalny"
+        string KsefNumber "unikalny w firmie"
         timestamptz KsefAcceptedAt
         xid xmin "współbieżność"
         timestamptz CreatedAt
@@ -220,6 +220,8 @@ erDiagram
         date EndDate
         bool IsActive
         bool NotifyByEmail
+        int FailedDays "dni z błędem z rzędu (po 3 - wstrzymanie)"
+        date LastFailedOn
         int IssuedCount
         date LastIssuedOn
         int LastInvoiceId
@@ -316,7 +318,9 @@ więc mogą być ujemne. Kwota należna faktury korygowanej = jej brutto + róż
 - numer faktury w ramach firmy: `(CompanyId, Number)`,
 - NIP kontrahenta w ramach firmy: `(CompanyId, Nip)`, z pominięciem kontrahentów bez NIP,
 - jedna firma na konto: `OwnerId`,
-- numer KSeF faktury sprzedażowej (globalnie) i zakupowej (w ramach firmy), co zapobiega podwójnemu pobraniu.
+- numer KSeF faktury sprzedażowej i zakupowej - w ramach firmy `(CompanyId, KsefNumber)`, co zapobiega podwójnemu
+  pobraniu. Kilka firm w aplikacji może mieć ten sam NIP (np. właściciel i biuro rachunkowe na osobnych kontach)
+  i każda importuje te same faktury z KSeF - numer KSeF nie jest więc unikalny globalnie (D56).
 
 **Zgodność ze schemą FA(3).**
 - Precyzja liczb odpowiada typom schemy: ilość `numeric(22,6)` (TIlosci), cena jednostkowa `numeric(22,8)`

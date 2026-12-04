@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using FakturowanieKSeF.Api.Data;
+using FakturowanieKSeF.Api.Infrastructure;
 using FakturowanieKSeF.Contracts.Calculation;
 using FakturowanieKSeF.Contracts.Dtos;
 using FakturowanieKSeF.Ksef;
@@ -42,19 +43,22 @@ public sealed partial class IssuedInvoiceImport(
         if (company.KsefTokenEncrypted is null)
             throw new KsefAuthenticationException("Firma nie ma skonfigurowanego tokenu KSeF.");
 
-        var token = tokenProtector.Unprotect(company.KsefTokenEncrypted);
         var now = time.GetUtcNow();
         var from = company.IssuedInvoicesSyncedUntil is { } synced
             ? new DateTimeOffset(DateTime.SpecifyKind(synced, DateTimeKind.Utc))
             : now.AddDays(-InitialDays);
 
+        // Chwila synchronizacji zapisana od razu - po błędzie firma nie jest odpytywana przy każdym przebiegu (KSEF-6)
         company.IssuedInvoicesLastSyncAt = now.UtcDateTime;
+        await db.SaveChangesAsync(ct);
         DateTimeOffset? checkpoint = null;
         int downloaded = 0, skipped = 0;
         var complete = false;
 
         try
         {
+            // Odszyfrowanie w bloku try: nieczytelny token to błąd tej firmy zapisany przy niej
+            var token = tokenProtector.Unprotect(company.KsefTokenEncrypted);
             for (var pageNo = 0; pageNo < MaxPagesPerSync; pageNo++)
             {
                 var page = await gateway.QueryIssuedInvoicesAsync(company.Nip, token, from, pageNo, PageSize, ct);
@@ -76,8 +80,21 @@ public sealed partial class IssuedInvoiceImport(
                         if (await ToInvoiceAsync(company, meta, xml, ct) is { } invoice)
                         {
                             db.Invoices.Add(invoice);
-                            await db.SaveChangesAsync(ct); // każda faktura zapisana trwale - przerwanie niczego nie gubi
-                            downloaded++;
+                            try
+                            {
+                                await db.SaveChangesAsync(ct); // każda faktura zapisana trwale - przerwanie niczego nie gubi
+                                downloaded++;
+                            }
+                            catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
+                            {
+                                // Ta faktura jest już w firmie (równoległa synchronizacja albo wysyłka zapisała numer KSeF)
+                                DbErrors.Detach(db, invoice);
+                            }
+                            catch (DbUpdateException)
+                            {
+                                DbErrors.Detach(db, invoice);
+                                throw;
+                            }
                         }
                         else
                         {

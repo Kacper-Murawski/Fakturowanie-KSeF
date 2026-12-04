@@ -538,15 +538,13 @@ namespace FakturowanieKSeF.Api.Data.Migrations
 
                     b.HasIndex("CustomerId");
 
-                    b.HasIndex("KsefNumber")
-                        .IsUnique()
-                        .HasFilter("\"KsefNumber\" IS NOT NULL");
-
                     b.HasIndex("ProformaId");
 
                     b.HasIndex("CompanyId", "IssueDate");
 
-                    b.HasIndex("CompanyId", "KsefNumber");
+                    b.HasIndex("CompanyId", "KsefNumber")
+                        .IsUnique()
+                        .HasFilter("\"KsefNumber\" IS NOT NULL");
 
                     b.HasIndex("CompanyId", "Number")
                         .IsUnique()
@@ -879,6 +877,9 @@ namespace FakturowanieKSeF.Api.Data.Migrations
                     b.Property<DateOnly?>("EndDate")
                         .HasColumnType("date");
 
+                    b.Property<int>("FailedDays")
+                        .HasColumnType("integer");
+
                     b.Property<int>("IntervalMonths")
                         .HasColumnType("integer");
 
@@ -894,6 +895,9 @@ namespace FakturowanieKSeF.Api.Data.Migrations
                     b.Property<string>("LastError")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("LastFailedOn")
+                        .HasColumnType("date");
 
                     b.Property<int?>("LastInvoiceId")
                         .HasColumnType("integer");
