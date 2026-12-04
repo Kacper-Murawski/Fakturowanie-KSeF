@@ -153,7 +153,7 @@ public class EmailApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var message = await db.EmailMessages.SingleAsync(m => m.InvoiceId == invoice.Id);
-                Assert.True(message.NextAttemptAt > DateTime.UtcNow);
+                Assert.True(message.NextAttemptAt > factory.Time.UtcDateTime);
             }
 
             // Wyczerpanie wszystkich prób (przesuwamy czas następnej próby na „teraz”)
@@ -162,7 +162,7 @@ public class EmailApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
                 using var scope = factory.Services.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 await db.EmailMessages.Where(m => m.InvoiceId == invoice.Id)
-                    .ExecuteUpdateAsync(u => u.SetProperty(m => m.NextAttemptAt, DateTime.UtcNow.AddMinutes(-1)));
+                    .ExecuteUpdateAsync(u => u.SetProperty(m => m.NextAttemptAt, factory.Time.UtcDateTime.AddMinutes(-1)));
                 await factory.ProcessEmailsAsync();
             }
         }
@@ -213,7 +213,7 @@ public class EmailApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             // Licznik dnia firmy wyczerpany (100 wiadomości dziś)
             db.EmailQuotas.Add(new EmailQuota
             {
-                Key = $"company:{companyId}", Day = FakturowanieKSeF.Api.Infrastructure.PolishDate.Today(TimeProvider.System), Count = 100
+                Key = $"company:{companyId}", Day = FakturowanieKSeF.Api.Infrastructure.PolishDate.Today(factory.Time), Count = 100
             });
             await db.SaveChangesAsync();
         }

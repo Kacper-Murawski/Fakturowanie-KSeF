@@ -67,6 +67,8 @@
 - Biała lista VAT (`wl-api.mf.gov.pl`): klient `IVatWhiteListClient` (w testach `FakeVatWhiteList`), odczyty przez
   `VatRegistryLookup` (pamięć podręczna + dzienne limity, bo MF limituje zapytania na adres IP serwera).
 - Testy: `dotnet test` (wymaga działającego PostgreSQL; testy tworzą i usuwają bazy `ksef_test_*`).
+  Zegar aplikacji w testach API jest zatrzymany na 10.11.2026 12:00 (`factory.Time`, D55) - „dziś” bierz z `factory.Time.Today`,
+  upływ czasu przez `factory.Time.Advance`, nigdy z `DateTime.Now/UtcNow`.
 - API pod prefiksem `/api`; klient Blazor serwowany przez API (fallback do `index.html`).
 - Dane demonstracyjne: `DemoDataSeeder` (`DemoData:Seed=true`, tylko Development, D49); nowa funkcja z danymi = uwzględnij ją w seedzie.
 - Migracje: `dotnet ef migrations add <Nazwa> --project FakturowanieKSeF.Api --output-dir Data/Migrations`.

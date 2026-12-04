@@ -70,7 +70,7 @@ public class DataModelTests : IClassFixture<ApiFactory>
         await using (var db = NewContext())
         {
             var company = await db.Companies.SingleAsync(c => c.Id == companyId);
-            Assert.True(company.CreatedAt > DateTime.UtcNow.AddMinutes(-1));
+            Assert.Equal(_factory.Time.UtcDateTime, company.CreatedAt); // znacznik z zegara aplikacji
             Assert.Null(company.UpdatedAt);
 
             company.Name = "Nowa nazwa";

@@ -7,8 +7,12 @@ namespace FakturowanieKSeF.Api.Data;
 
 public class AppDbContext : IdentityDbContext<ApplicationUser>, IDataProtectionKeyContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    private readonly TimeProvider _time;
+
+    /// <param name="time">Zegar aplikacji (w testach zatrzymany - TST-1); brak = zegar systemowy (np. narzędzia EF).</param>
+    public AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? time = null) : base(options)
     {
+        _time = time ?? TimeProvider.System;
         // Kaskady wykonywane dopiero przy zapisie - dzięki temu ApplyAuditFields zdąży zamienić usunięcie
         // na miękkie, zanim EF oznaczy zależne encje (np. pozycje faktury) do fizycznego usunięcia.
         ChangeTracker.CascadeDeleteTiming = Microsoft.EntityFrameworkCore.ChangeTracking.CascadeTiming.OnSaveChanges;
@@ -259,7 +263,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IDataProtectionK
     /// </summary>
     private void ApplyAuditFields()
     {
-        var now = DateTime.UtcNow;
+        var now = _time.GetUtcNow().UtcDateTime;
 
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {

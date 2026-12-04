@@ -123,7 +123,7 @@ public class CompanyRoleTests(ApiFactory factory) : IClassFixture<ApiFactory>
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await db.CompanyInvitations.Where(i => i.Id == expired.Invitation.Id)
-                .ExecuteUpdateAsync(u => u.SetProperty(i => i.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
+                .ExecuteUpdateAsync(u => u.SetProperty(i => i.ExpiresAt, factory.Time.UtcDateTime.AddMinutes(-1)));
             Assert.DoesNotContain(await db.CompanyInvitations.Select(i => i.TokenHash).ToListAsync(), h => h == Token(invitation)); // tylko skrót
         }
         Assert.Equal(HttpStatusCode.NotFound, (await (await UserAsync(revokedEmail)).PostAsJsonAsync("/api/account/invitations/accept",

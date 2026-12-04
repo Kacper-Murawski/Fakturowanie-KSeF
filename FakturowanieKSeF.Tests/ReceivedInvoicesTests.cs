@@ -125,7 +125,7 @@ public class ReceivedInvoicesTests(ApiFactory factory) : IClassFixture<ApiFactor
         var (client, nip) = await CompanyWithTokenAsync();
         Publish(nip, 1, T0);
         Publish(nip, 2, T0.AddMinutes(5));
-        factory.Ksef.Hwm = DateTimeOffset.UtcNow;
+        factory.Ksef.Hwm = factory.Time.GetUtcNow();
 
         var (first, company) = await SyncAsync(nip);
         Assert.Equal(2, first.Downloaded);
@@ -148,7 +148,7 @@ public class ReceivedInvoicesTests(ApiFactory factory) : IClassFixture<ApiFactor
     {
         var (client, nip) = await CompanyWithTokenAsync();
         Publish(nip, 7, T0);
-        factory.Ksef.Hwm = DateTimeOffset.UtcNow;
+        factory.Ksef.Hwm = factory.Time.GetUtcNow();
         await SyncAsync(nip);
         var item = (await client.GetFromJsonAsync<PagedResult<ReceivedInvoiceListItemDto>>("/api/received-invoices"))!.Items.Single();
 
@@ -166,7 +166,7 @@ public class ReceivedInvoicesTests(ApiFactory factory) : IClassFixture<ApiFactor
     public async Task FakturyPozaHwm_SaPobieranePoPrzesunieciuHwm()
     {
         var (_, nip) = await CompanyWithTokenAsync();
-        var now = DateTimeOffset.UtcNow;
+        var now = factory.Time.GetUtcNow();
         Publish(nip, 1, now.AddMinutes(-10));
         Publish(nip, 2, now.AddMinutes(-1)); // jeszcze powyżej HWM - KSeF nie gwarantuje kompletności tego okresu
         factory.Ksef.Hwm = now.AddMinutes(-5);
@@ -182,7 +182,7 @@ public class ReceivedInvoicesTests(ApiFactory factory) : IClassFixture<ApiFactor
     {
         var (_, nip) = await CompanyWithTokenAsync();
         for (var i = 0; i < ReceivedInvoiceSync.MaxDownloadsPerSync + 5; i++) Publish(nip, 100 + i, T0.AddSeconds(i));
-        factory.Ksef.Hwm = DateTimeOffset.UtcNow;
+        factory.Ksef.Hwm = factory.Time.GetUtcNow();
 
         var (first, company) = await SyncAsync(nip);
         Assert.Equal(ReceivedInvoiceSync.MaxDownloadsPerSync, first.Downloaded);
@@ -200,7 +200,7 @@ public class ReceivedInvoicesTests(ApiFactory factory) : IClassFixture<ApiFactor
     {
         var (client, nip) = await CompanyWithTokenAsync();
         Publish(nip, 1, T0);
-        factory.Ksef.Hwm = DateTimeOffset.UtcNow;
+        factory.Ksef.Hwm = factory.Time.GetUtcNow();
         factory.Ksef.DownloadFailure = new HttpRequestException("KSeF niedostępny");
         try
         {
@@ -228,7 +228,7 @@ public class ReceivedInvoicesTests(ApiFactory factory) : IClassFixture<ApiFactor
 
         var (client, nip) = await CompanyWithTokenAsync();
         Publish(nip, 1, T0);
-        factory.Ksef.Hwm = DateTimeOffset.UtcNow;
+        factory.Ksef.Hwm = factory.Time.GetUtcNow();
 
         var first = await client.PostAsync("/api/received-invoices/sync", null);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -243,7 +243,7 @@ public class ReceivedInvoicesTests(ApiFactory factory) : IClassFixture<ApiFactor
     {
         var (clientA, nipA) = await CompanyWithTokenAsync();
         Publish(nipA, 1, T0);
-        factory.Ksef.Hwm = DateTimeOffset.UtcNow;
+        factory.Ksef.Hwm = factory.Time.GetUtcNow();
         await SyncAsync(nipA);
         var id = (await clientA.GetFromJsonAsync<PagedResult<ReceivedInvoiceListItemDto>>("/api/received-invoices"))!.Items.Single().Id;
 
@@ -268,7 +268,7 @@ public class ReceivedInvoicesTests(ApiFactory factory) : IClassFixture<ApiFactor
             KsefNumber = $"1234563218-20261030-{Guid.NewGuid():N}"[..37] + "-00",
             InvoiceNumber = "FV/99/10/2026", SellerNip = "1234563218", SellerName = "Hurtownia Dostawca sp. z o.o.",
             IssueDate = new DateOnly(2026, 10, 30), TotalNet = 115m, TotalVat = 19.25m, TotalGross = 134.25m,
-            KsefAcceptedAt = DateTime.UtcNow, DownloadedAt = DateTime.UtcNow,
+            KsefAcceptedAt = factory.Time.UtcDateTime, DownloadedAt = factory.Time.UtcDateTime,
             Xml = ForeignInvoiceXml("1234563218", buyerNip, "FV/99/10/2026", 3).Replace("61109010140000071219812874", account)
         };
         db.ReceivedInvoices.Add(invoice);

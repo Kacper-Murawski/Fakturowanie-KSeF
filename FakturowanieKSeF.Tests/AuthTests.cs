@@ -76,8 +76,17 @@ public class AuthTests : IClassFixture<ApiFactory>
     }
 }
 
+/// <summary>
+/// Aplikacja z prawdziwym zegarem: klient HTTP testu sprawdza ważność ciasteczek według prawdziwej daty,
+/// więc ciasteczko wystawione według zatrzymanego zegara (10.11.2026) uznałby za wygasłe.
+/// </summary>
+public class RealClockApiFactory : ApiFactory
+{
+    protected override bool UseRealClock => true;
+}
+
 /// <summary>Logowanie przeglądarki ciasteczkiem sesji (aplikacja Blazor) i wylogowanie.</summary>
-public class CookieAuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
+public class CookieAuthTests(RealClockApiFactory factory) : IClassFixture<RealClockApiFactory>
 {
     [Fact]
     public async Task LogowanieCiasteczkiem_UstawiaBezpieczneCiasteczko_AWylogowanieKonczySesje()
