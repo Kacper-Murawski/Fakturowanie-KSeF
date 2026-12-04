@@ -10,6 +10,9 @@ public sealed class FakeKsefGateway : IKsefGateway
 {
     public const string ValidToken = "token-testowy-poprawny";
 
+    /// <summary>Zegar atrapy - ten sam co aplikacji (daty przyjęcia faktur w KSeF).</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
     private int _counter;
 
     /// <summary>Kolejne odpowiedzi na odpytanie o status (gdy pusta - faktura przyjęta).</summary>
@@ -61,7 +64,7 @@ public sealed class FakeKsefGateway : IKsefGateway
 
         return Task.FromResult(StatusResponses.Count > 0
             ? StatusResponses.Dequeue()
-            : new KsefInvoiceStatus(200, "Sukces", [], KsefNumber(nip, invoiceReferenceNumber), DateTimeOffset.UtcNow));
+            : new KsefInvoiceStatus(200, "Sukces", [], KsefNumber(nip, invoiceReferenceNumber), Clock.GetUtcNow()));
     }
 
     public Task CloseSessionAsync(string nip, string ksefToken, string sessionReferenceNumber, CancellationToken ct = default)

@@ -59,7 +59,7 @@ public class ReceivedNotificationTests(ApiFactory factory) : IClassFixture<ApiFa
 
     private void Publish(string buyerNip, string number, decimal gross)
     {
-        var storedAt = DateTimeOffset.UtcNow.AddHours(-1);
+        var storedAt = factory.Time.GetUtcNow().AddHours(-1);
         var ksefNumber = $"1234563218-20261105-{Random.Shared.NextInt64(0, 0xFFFFFFFFFFFF):X12}-00";
         var meta = new KsefInvoiceMetadata(ksefNumber, number, new DateOnly(2026, 10, 30), storedAt, storedAt,
             "1234563218", "Hurtownia Dostawca sp. z o.o.", gross - gross * 0.23m / 1.23m, gross * 0.23m / 1.23m, gross, "PLN");

@@ -20,6 +20,15 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly string _connectionString;
 
+    /// <summary>
+    /// Zegar aplikacji w testach - zatrzymany na <see cref="TestClock.Start"/> (TST-1). Testy E2E nadpisują
+    /// <see cref="UseRealClock"/>, bo przeglądarka używa prawdziwej daty.
+    /// </summary>
+    public TestClock Time { get; } = new();
+
+    /// <summary>Prawdziwy zegar zamiast zatrzymanego (testy E2E w przeglądarce).</summary>
+    protected virtual bool UseRealClock => false;
+
     public FakeKsefGateway Ksef { get; } = new();
 
     public FakeVatWhiteList VatWhiteList { get; } = new();
@@ -87,6 +96,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<FakturowanieKSeF.Api.Integrations.VatWhiteList.IVatWhiteListClient>(VatWhiteList);
             services.AddSingleton<FakturowanieKSeF.Api.Services.Email.IEmailSender>(Email);
             services.AddSingleton<FakturowanieKSeF.Api.Integrations.Nbp.INbpClient>(Nbp);
+            if (!UseRealClock)
+            {
+                services.AddSingleton<TimeProvider>(Time);
+                Ksef.Clock = Time;
+            }
         });
     }
 

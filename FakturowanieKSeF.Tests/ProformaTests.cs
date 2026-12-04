@@ -64,7 +64,7 @@ public class ProformaTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var client = await factory.CreateClientWithKsefAsync();
         var request = Proforma();
-        request.IssueDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        request.IssueDate = factory.Time.Today;
         request.DueDate = request.IssueDate.AddDays(30);
         var proforma = await CreateAsync(client, request);
 

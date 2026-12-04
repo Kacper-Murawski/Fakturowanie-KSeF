@@ -148,8 +148,8 @@ public class PaymentReminderTests(ApiFactory factory) : IClassFixture<ApiFactory
         // Termin wczoraj - za wcześnie na przypomnienie (3 dni po terminie)
         var recent = TestUsers.SampleInvoice();
         recent.Buyer!.Name = "Klient z terminem wczoraj";
-        recent.IssueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-10);
-        recent.DueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
+        recent.IssueDate = factory.Time.Today.AddDays(-10);
+        recent.DueDate = factory.Time.Today.AddDays(-1);
         var recentInvoice = await factory.AcceptedInvoiceAsync(client, recent);
         (await client.PostAsJsonAsync($"/api/invoices/{recentInvoice.Id}/email", new SendInvoiceEmailRequest { To = "wczoraj@kontrahent.example" }))
             .EnsureSuccessStatusCode();
