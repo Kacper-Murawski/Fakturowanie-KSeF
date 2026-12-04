@@ -22,7 +22,7 @@ flowchart TB
 | E2E | Microsoft.Playwright, Chromium (`pl-PL`), aplikacja na Kestrel | `E2E_TESTS=1 dotnet test` | tak |
 | Na żywo z testowym KSeF | prawdziwa bramka + `api-test.ksef.mf.gov.pl` | `KSEF_LIVE_TESTS=1 dotnet test --filter KsefLiveTests` | nie (wymaga dostępu do KSeF) |
 
-Łącznie **369 przypadków testowych**. CI w GitHub Actions uruchamia przy każdym wypchnięciu zmian testy
+Łącznie **374 przypadków testowych**. CI w GitHub Actions uruchamia przy każdym wypchnięciu zmian testy
 jednostkowe, integracyjne i E2E.
 
 ## Zakres
@@ -59,6 +59,14 @@ jednostkowe, integracyjne i E2E.
 | Wykaz podatników VAT | `WhiteListAddressTests`, `VatWhiteListClientTests`, `VatRegistryApiTests`, `VatRegistryLimitTests`, testy rachunku w `ReceivedInvoicesTests` | rozbiór adresu z wykazu; odczyt odpowiedzi i błędów API MF (wyszukiwanie, sprawdzenie rachunku); pamięć podręczna; limity dzienne (także na adres IP klienta - kilka kont z jednego komputera dzieli pulę); awaria MF; zapis wyniku sprawdzenia, rachunki zagraniczne, izolacja |
 | Interfejs (E2E) | `UserScenariosE2ETests` | główne scenariusze użytkownika i regresje błędów interfejsu |
 | Na żywo | `KsefLiveTests` | prawdziwy testowy KSeF: wysyłka, numer KSeF, UPO; faktura firmy A odebrana przez firmę B; faktura korygująca przyjęta przez KSeF; faktura oznaczona jako zapłacona przyjęta przez KSeF |
+
+## Izolacja błędów usług w tle
+
+`BackgroundIsolationTests` (D57): błąd harmonogramu jednej firmy nie wstrzymuje faktur cyklicznych innych, a po 3 dniach
+błędów z rzędu harmonogram jest wstrzymywany (zegar przesuwany o kolejne dni); błąd jednej firmy nie zatrzymuje
+automatycznych przypomnień innych; nieczytelny token jednej firmy nie przerywa cyklicznej synchronizacji pozostałych
+(błąd zapisany przy firmie, chwila synchronizacji zapisana); równoległa synchronizacja tej samej faktury kończy się bez
+błędu i bez duplikatu; ręczny numer `FV/2147483647/…` nie psuje numeracji automatycznej.
 
 ## Zegar w testach
 

@@ -1341,3 +1341,28 @@ D46) - wymagałby sprawdzenia istniejących danych i blokowałby osobne konta te
 zamyka tę ścieżkę bez ograniczania modelu kont. Izolację błędów zapisu w usługach w tle (żeby żaden pojedynczy błąd
 nie zatrzymywał kolejki) dodaje osobna poprawka (ISO-2, KSEF-6).
 
+## D57. Izolacja błędów w usługach w tle (ISO-2, KSEF-6)
+
+**Kontekst:** przegląd kodu wykazał, że usługi w tle obsługiwały wszystkie firmy w jednej pętli i jednym kontekście bazy:
+wyjątek przy jednej firmie przerywał przebieg, a ponieważ „trujący” rekord się nie zmieniał, każdy kolejny przebieg kończył
+się w tym samym miejscu. Potwierdzono to dla faktur cyklicznych (ręczny numer `FV/2147483647/…` przepełniał licznik
+numeracji i blokował harmonogramy wszystkich firm o wyższym identyfikatorze). Po nieudanym zapisie faktury w synchronizacji
+encja zostawała w kontekście, więc końcowy zapis stanu też się nie udawał, a firma była odpytywana w KSeF co minutę.
+
+**Decyzja:**
+- Każda usługa w tle obsługuje jednostkę pracy (firmę, harmonogram, wysyłkę, wiadomość) z własną obsługą błędów;
+  po błędzie niezapisane zmiany są odrzucane (`DbErrors.DiscardChangesAsync`), a synchronizacja KSeF otwiera osobny
+  zakres DI na firmę.
+- Synchronizacje zapisują chwilę synchronizacji na początku; nieczytelny token to błąd zapisany przy firmie; naruszenie
+  unikalności przy zapisie faktury = faktura już pobrana (równoległa synchronizacja).
+- Faktury cykliczne (wybór autora): nieoczekiwany błąd jest opisywany przy harmonogramie, harmonogram próbuje ponownie
+  w kolejnym przebiegu, a po 3 kolejnych dniach błędów zostaje wstrzymany (pola `FailedDays`, `LastFailedOn`); szkic
+  i przesunięcie terminu w jednej transakcji - błąd po utworzeniu szkicu nie zostawia duplikatu.
+- Numeracja automatyczna pomija ręczne numery z liczbą ≥ 999 999 999 (wcześniej przepełnienie `int`).
+
+**Alternatywy:** wstrzymanie harmonogramu przy pierwszym błędzie; ponawianie bez końca; `try/catch` wokół całego
+przebiegu (bez izolacji - jeden błąd nadal blokuje pozostałe jednostki).
+
+**Uzasadnienie:** w aplikacji wielu użytkowników błąd danych jednej firmy nie może wpływać na inne (izolacja jak w D15,
+ale dla dostępności). Chwilowe awarie nie wymagają działania użytkownika, a trwałe kończą się czytelnym stanem.
+

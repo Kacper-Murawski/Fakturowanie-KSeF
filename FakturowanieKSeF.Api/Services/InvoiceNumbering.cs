@@ -18,6 +18,9 @@ public sealed class InvoiceNumbering(AppDbContext db)
         _ => "FV/"
     };
 
+    /// <summary>Największy numer kolejny brany pod uwagę przy numeracji automatycznej.</summary>
+    public const int MaxSequence = 999_999_999;
+
     public static string Format(int sequence, DateOnly issueDate, InvoiceKind kind = InvoiceKind.Vat) =>
         $"{Prefix(kind)}{sequence}/{issueDate:MM}/{issueDate:yyyy}";
 
@@ -34,8 +37,10 @@ public sealed class InvoiceNumbering(AppDbContext db)
             .Select(i => i.Number)
             .ToListAsync(ct);
 
+        // Numery ręczne z bardzo dużą liczbą (np. FV/2147483647/…) są pomijane - kolejny numer by się nie zmieścił,
+        // a przepełnienie dawało ujemny numer i trwałą kolizję (ISO-2)
         var max = numbers
-            .Select(n => int.TryParse(n[prefix.Length..^suffix.Length], out var seq) ? seq : 0)
+            .Select(n => long.TryParse(n[prefix.Length..^suffix.Length], out var seq) && seq is > 0 and < MaxSequence ? (int)seq : 0)
             .DefaultIfEmpty(0)
             .Max();
 

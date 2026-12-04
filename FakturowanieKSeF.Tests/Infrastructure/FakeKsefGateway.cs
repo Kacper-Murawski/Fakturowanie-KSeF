@@ -36,6 +36,9 @@ public sealed class FakeKsefGateway : IKsefGateway
 
     public Exception? DownloadFailure { get; set; }
 
+    /// <summary>Wywoływane przy pobraniu faktury - np. symulacja równoległej synchronizacji zapisującej tę samą fakturę.</summary>
+    public Action<string, string>? OnDownload { get; set; }
+
     public List<(string Nip, DateTimeOffset From, int Page)> Queries { get; } = [];
     public int Downloads { get; private set; }
     public List<string> ClosedSessions { get; } = [];
@@ -106,6 +109,7 @@ public sealed class FakeKsefGateway : IKsefGateway
     {
         if (DownloadFailure is not null) throw DownloadFailure;
         Downloads++;
+        OnDownload?.Invoke(nip, ksefNumber);
         var source = Received.TryGetValue(nip, out var received) && received.Any(x => x.Meta.KsefNumber == ksefNumber)
             ? received
             : Issued[nip];

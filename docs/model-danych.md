@@ -220,6 +220,8 @@ erDiagram
         date EndDate
         bool IsActive
         bool NotifyByEmail
+        int FailedDays "dni z błędem z rzędu (po 3 - wstrzymanie)"
+        date LastFailedOn
         int IssuedCount
         date LastIssuedOn
         int LastInvoiceId

@@ -46,4 +46,13 @@ public class RecurringInvoice : BaseEntity
     /// <summary>Błąd ostatniego przebiegu (np. usunięty wzór) - harmonogram jest wtedy wstrzymywany.</summary>
     [MaxLength(500)]
     public string? LastError { get; set; }
+
+    /// <summary>
+    /// Liczba kolejnych dni, w których utworzenie szkicu nie powiodło się z nieoczekiwanego powodu (np. błąd bazy).
+    /// Harmonogram próbuje ponownie w kolejnych przebiegach; po <c>3</c> dniach z rzędu jest wstrzymywany (ISO-2, D57).
+    /// </summary>
+    public int FailedDays { get; set; }
+
+    /// <summary>Dzień ostatniego nieudanego utworzenia szkicu - kolejne błędy tego samego dnia nie zwiększają licznika.</summary>
+    public DateOnly? LastFailedOn { get; set; }
 }

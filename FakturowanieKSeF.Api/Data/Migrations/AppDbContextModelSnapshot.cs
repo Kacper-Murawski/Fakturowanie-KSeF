@@ -877,6 +877,9 @@ namespace FakturowanieKSeF.Api.Data.Migrations
                     b.Property<DateOnly?>("EndDate")
                         .HasColumnType("date");
 
+                    b.Property<int>("FailedDays")
+                        .HasColumnType("integer");
+
                     b.Property<int>("IntervalMonths")
                         .HasColumnType("integer");
 
@@ -892,6 +895,9 @@ namespace FakturowanieKSeF.Api.Data.Migrations
                     b.Property<string>("LastError")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("LastFailedOn")
+                        .HasColumnType("date");
 
                     b.Property<int?>("LastInvoiceId")
                         .HasColumnType("integer");

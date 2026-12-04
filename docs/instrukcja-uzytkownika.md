@@ -135,6 +135,9 @@ datę pierwszego wystawienia i opcjonalnie datę końcową. W wyznaczonym dniu a
 faktury: z aktualnymi danymi kontrahenta, nowym numerem, dzisiejszą datą wystawienia i terminem płatności z tym samym
 odstępem. Szkic nie jest wysyłany do KSeF automatycznie - sprawdź go (np. cenę) i wyślij. Harmonogramy znajdziesz
 w menu **Faktury cykliczne**; możesz je wstrzymać, zmienić lub usunąć (faktury już utworzone pozostają).
+Jeśli szkicu nie uda się utworzyć z przyczyny technicznej, przy harmonogramie pojawi się opis błędu, a aplikacja
+spróbuje ponownie; po 3 kolejnych dniach błędów harmonogram zostanie wstrzymany - wznów go po sprawdzeniu faktury-wzoru.
+Gdy usuniesz fakturę-wzór, harmonogram jest wstrzymywany od razu.
 
 ![Harmonogram faktury cyklicznej](zrzuty/28-faktura-cykliczna.png)
 
