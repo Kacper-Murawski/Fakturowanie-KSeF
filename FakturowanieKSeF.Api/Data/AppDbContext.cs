@@ -205,7 +205,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IDataProtectionK
         {
             e.HasIndex(s => s.InvoiceId);
             e.HasIndex(s => s.InvoiceReferenceNumber);
-            e.HasIndex(s => s.CompletedAt); // wyszukiwanie wysyłek w toku przez usługę w tle
+            e.HasIndex(s => s.CompletedAt);
+            // Kolejka usługi w tle: tylko wysyłki z zaplanowanym krokiem, według czasu kolejnej próby (KSEF-4, PERF-10)
+            e.HasIndex(s => s.NextAttemptAt).HasFilter("\"NextAttemptAt\" IS NOT NULL");
 
             // Historii wysyłek do KSeF nie wolno usuwać razem z fakturą
             e.HasOne(s => s.Invoice)

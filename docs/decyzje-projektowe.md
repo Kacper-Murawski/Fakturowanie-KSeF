@@ -1366,3 +1366,41 @@ przebiegu (bez izolacji - jeden błąd nadal blokuje pozostałe jednostki).
 **Uzasadnienie:** w aplikacji wielu użytkowników błąd danych jednej firmy nie może wpływać na inne (izolacja jak w D15,
 ale dla dostępności). Chwilowe awarie nie wymagają działania użytkownika, a trwałe kończą się czytelnym stanem.
 
+## D58. Odporność wysyłki do KSeF: brak duplikatów, odstępy ponowień, „wymaga wyjaśnienia”
+
+**Kontekst:** przegląd kodu (KSEF-1, krytyczne, oraz KSEF-3, 4, 5, 11, 12, 15, 18) wykazał, że: faktura przyjęta przez
+KSeF, której odpowiedź nie dotarła, była wysyłana ponownie (KSeF odpowiadał 440 „Duplikat”, a aplikacja oznaczała ją
+jako odrzuconą); ponowienia szły co 3 s, więc po ok. 30 s niedostępności KSeF niewysłana faktura dostawała `Rejected`,
+a status i UPO były odpytywane co 3 s nawet przez 7 dni; 50 czekających wysyłek blokowało nowe; po przyjęciu do
+przetwarzania trwały błąd zostawiał fakturę „w trakcie” bez wyjścia; 429/5xx przy uwierzytelnianiu były traktowane jak
+odrzucenie tokenu; kod 200 bez numeru KSeF dawał `Rejected`.
+
+**Decyzja (warianty wybrał autor):**
+- Numer sesji jest zapisywany przed wysłaniem dokumentu; po utracie odpowiedzi aplikacja szuka faktury w sesji po
+  skrócie SHA-256 i wysyła ją ponownie tylko wtedy, gdy jej tam nie ma. Status 440 nie jest odrzuceniem - numer KSeF
+  uzupełnia import faktur wystawionych (dopasowanie wysłanej faktury po skrócie dokumentu).
+- Każda wysyłka ma czas kolejnego kroku (`NextAttemptAt`): ponowienia po błędzie 10 s → 30 s → 1, 2, 5, 10, 30 min →
+  co godzinę (429 - nie wcześniej niż za minutę); odpytywanie „w toku” z odstępem rosnącym z czasem oczekiwania
+  (5 s … 1 h). Faktura **niewysłana** dostaje `Rejected` dopiero po 24 h nieudanych prób; **wysłana** - nigdy (D25).
+- „Wymaga wyjaśnienia” (pole wysyłki `NeedsAttentionSince`, faktura nadal `Pending` - bez edycji i ponownej wysyłki):
+  po 24 h bez statusu końcowego, przy braku lub odrzuceniu tokenu dla faktury, która mogła trafić do KSeF, przy
+  duplikacie. Na fakturze opis i przycisk „Sprawdź ponownie w KSeF” (`POST /api/invoices/{id}/ksef-check`, nie częściej
+  niż co 30 s).
+- UPO: próby z rosnącym odstępem (1 min … 1 h) przez 7 dni, potem tylko przycisk „Pobierz UPO z KSeF”; oczekujące UPO
+  nie blokują kolejki.
+- Usunięcie tokenu KSeF przy wysyłkach w toku - 409 (zamiana tokenu dozwolona).
+- Uwierzytelnianie: odrzucenie tokenu tylko dla 400/401/403, zapamiętywane na 10 min; po 401 z operacji token dostępu
+  jest odświeżany i operacja ponawiana raz; 200 bez numeru KSeF = „w toku”.
+- Aplikacja działa jako **jedna instancja** (także przy aktualizacji: zatrzymanie starej wersji, potem start nowej) -
+  bez blokad między instancjami (P2, KSEF-2 odrzucone jako świadome ograniczenie).
+
+**Alternatywy:** sam ostrzegawczy komunikat po 24 h zamiast stanu „wymaga wyjaśnienia”; krótsze odstępy (do 15 min)
+i odrzucenie po 2 h; UPO tylko ręcznie po godzinie; dopuszczenie usunięcia tokenu; blokady `FOR UPDATE SKIP LOCKED`
+dla wielu instancji; dwa osobne kroki usługi (otwarcie sesji, wysłanie) z przechowywaniem klucza sesji - odrzucone,
+bo klucz AES sesji musiałby być zapisywany w bazie.
+
+**Uzasadnienie:** dokument podatkowy w KSeF nie może zostać zduplikowany ani fałszywie oznaczony jako odrzucony;
+zapis sesji przed wysłaniem i wyszukanie po skrócie rozstrzygają niepewność bez ponownej wysyłki. Odstępy chronią
+limity API KSeF i nie przerywają wysyłki przy chwilowej awarii, a jawny stan „wymaga wyjaśnienia” zastępuje
+bezterminowe „w trakcie”.
+

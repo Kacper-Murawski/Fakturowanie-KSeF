@@ -56,12 +56,13 @@ po polsku.
 | DELETE | `/api/invoices/{id}` | Usunięcie faktury (tylko szkic lub faktura odrzucona); 409 - faktura jest wzorem faktury cyklicznej (D39) |
 | POST | `/api/invoices/{id}/send` | Wysłanie faktury do KSeF (body: `version`); 202 i status `Pending`, dalej asynchronicznie - zob. `docs/integracja-ksef.md` |
 | GET | `/api/invoices/{id}/upo` | UPO faktury przyjętej przez KSeF (404, jeśli jeszcze niedostępne) |
+| POST | `/api/invoices/{id}/ksef-check` | „Sprawdź ponownie w KSeF” / „Pobierz UPO z KSeF”: krok wysyłki od razu, także po zakończeniu automatycznych prób; 204 (stan: `GET /api/invoices/{id}`), 409 - faktura ma już status końcowy i UPO, 429 - sprawdzana mniej niż 30 s temu (D58). `lastSubmission` w szczegółach faktury ma pola `needsAttention` (wymaga wyjaśnienia) i `autoChecking` (aplikacja sama jeszcze sprawdza) |
 | GET | `/api/company/ksef` | Stan integracji z KSeF (czy token jest skonfigurowany; sam token nigdy nie jest zwracany) |
 | PUT | `/api/company/ksef/token` | Zapis tokenu KSeF po weryfikacji w KSeF (400, jeśli KSeF go odrzuci) |
 | POST | `/api/company/ksef/test-token` | Wygenerowanie tokenu w testowym KSeF dla NIP firmy (502 przy błędzie KSeF - ogólny opis, szczegóły tylko w logu serwera) |
 
 Zapis i wygenerowanie tokenu: łącznie najwyżej 5 prób na firmę w ciągu 10 minut - potem **429** z `Retry-After` (D54).
-| DELETE | `/api/company/ksef/token` | Usunięcie tokenu |
+| DELETE | `/api/company/ksef/token` | Usunięcie tokenu; 409 - firma ma wysyłki w toku (bez tokenu nie da się ich dokończyć, D58) |
 | GET | `/api/received-invoices?q=&payment=&from=&to=&page=&pageSize=` | Lista faktur otrzymanych (z lokalnej bazy), filtr rozliczenia jak wyżej |
 | GET | `/api/received-invoices/{id}` | Faktura otrzymana z treścią odczytaną z XML |
 | GET | `/api/received-invoices/{id}/xml` | XML faktury otrzymanej (w postaci pobranej z KSeF) |

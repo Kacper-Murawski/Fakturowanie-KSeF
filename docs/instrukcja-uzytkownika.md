@@ -153,11 +153,20 @@ w nagłówku obok statusu faktury. Na telefonie prawa kolumna przesuwa się pod 
 W podglądzie szkicu wybierz **Wyślij do KSeF** i potwierdź. Faktura otrzyma status „Wysłana do KSeF”,
 a strona będzie odświeżać się automatycznie.
 
+**Wymaga wyjaśnienia.** Jeśli faktura trafiła do KSeF, ale przez 24 godziny nie dostała statusu końcowego (albo nie
+da się go sprawdzić, np. po usunięciu tokenu), zobaczysz komunikat „Wymaga wyjaśnienia”. Faktura mogła już trafić do
+KSeF, dlatego aplikacja nie oznacza jej jako odrzuconej i nie pozwala wysłać jej ponownie (ryzyko duplikatu). Wybierz
+**Sprawdź ponownie w KSeF** albo sprawdź fakturę w Aplikacji Podatnika KSeF. Tokenu KSeF nie można usunąć, dopóki
+firma ma faktury w trakcie wysyłki.
+
+![Faktura wymagająca wyjaśnienia](zrzuty/39-wymaga-wyjasnienia.png)
+
 ![Faktura w trakcie wysyłki](zrzuty/08-faktura-wysylana.png)
 
 Po kilku sekundach KSeF nada fakturze **numer KSeF**, a status zmieni się na „Przyjęta w KSeF”. Od tej chwili
 faktura jest dokumentem ostatecznym i nie można jej zmienić. Dostępne są przyciski:
-- **Pobierz UPO**: urzędowe poświadczenie odbioru faktury przez KSeF,
+- **Pobierz UPO**: urzędowe poświadczenie odbioru faktury przez KSeF (jeśli KSeF nie udostępni go w ciągu 7 dni,
+  pojawi się przycisk **Pobierz UPO z KSeF**),
 - **Pobierz PDF**: wydruk faktury z kodem QR weryfikacji,
 - **Pobierz XML (FA(3))**: faktura w postaci przesłanej do KSeF.
 

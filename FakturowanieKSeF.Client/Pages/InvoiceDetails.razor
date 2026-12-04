@@ -101,6 +101,22 @@ else
             </div>
             break;
 
+        case InvoiceStatus.Pending when invoice.LastSubmission is { NeedsAttention: true } unclear:
+            <div class="alert alert-warning" role="status" data-testid="needs-attention">
+                <strong>Wymaga wyjaśnienia.</strong> @unclear.StatusDescription
+                <div class="small mt-1">
+                    Faktura mogła już trafić do KSeF, dlatego aplikacja nie oznacza jej jako odrzuconej i nie pozwala wysłać jej
+                    ponownie (ryzyko duplikatu).@(unclear.AutoChecking ? " Stan jest nadal sprawdzany automatycznie." : "")
+                </div>
+                @if (Ctx.CanIssue)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-dark mt-2" disabled="@busy" @onclick="CheckKsefAsync">
+                        <Icon Name="refresh" Size="15" /> Sprawdź ponownie w KSeF
+                    </button>
+                }
+            </div>
+            break;
+
         case InvoiceStatus.Pending:
             <div class="alert alert-warning d-flex align-items-center gap-2" role="status">
                 <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
@@ -117,7 +133,17 @@ else
         case InvoiceStatus.Accepted when invoice.LastSubmission is { } ok:
             <div class="alert alert-success small">
                 Faktura przyjęta w KSeF (testowym) - numer KSeF <strong>@invoice.KsefNumber</strong>, nadany @Format.DateTime(ok.KsefAssignedAt).
-                @(ok.HasUpo ? "Urzędowe poświadczenie odbioru (UPO) jest dostępne do pobrania." : "UPO zostanie pobrane automatycznie, gdy KSeF je wygeneruje.")
+                @(ok.HasUpo ? "Urzędowe poświadczenie odbioru (UPO) jest dostępne do pobrania."
+                    : ok.AutoChecking ? "UPO zostanie pobrane automatycznie, gdy KSeF je wygeneruje."
+                    : "KSeF nie udostępnił jeszcze UPO - automatyczne próby zakończone, możesz pobrać je ręcznie.")
+                @if (!ok.HasUpo && !ok.AutoChecking && Ctx.CanIssue)
+                {
+                    <div class="mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-success" disabled="@busy" @onclick="CheckKsefAsync" data-testid="fetch-upo">
+                            <Icon Name="shield" Size="15" /> Pobierz UPO z KSeF
+                        </button>
+                    </div>
+                }
             </div>
             break;
 
@@ -340,10 +366,14 @@ else
         ScheduleRefresh();
     }
 
-    /// <summary>Dopóki KSeF przetwarza fakturę (lub nie ma jeszcze UPO) - odświeżanie co 3 s.</summary>
+    /// <summary>
+    /// Dopóki KSeF przetwarza fakturę (lub nie ma jeszcze UPO) - odświeżanie co 3 s. Bez odświeżania, gdy wysyłka
+    /// wymaga wyjaśnienia albo automatyczne próby się zakończyły - stan zmieni wtedy dopiero przycisk lub rzadka próba w tle.
+    /// </summary>
     private void ScheduleRefresh()
     {
-        var waiting = invoice is { Status: InvoiceStatus.Pending } or { Status: InvoiceStatus.Accepted, LastSubmission.HasUpo: false };
+        var waiting = invoice?.LastSubmission is not { NeedsAttention: true } && invoice?.LastSubmission is not { AutoChecking: false, CompletedAt: not null }
+                      && invoice is { Status: InvoiceStatus.Pending } or { Status: InvoiceStatus.Accepted, LastSubmission.HasUpo: false };
         refreshTimer?.Dispose();
         refreshTimer = waiting
             ? new Timer(_ => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); }), null, TimeSpan.FromSeconds(3), Timeout.InfiniteTimeSpan)
@@ -364,6 +394,16 @@ else
             invoice = sent;
             ScheduleRefresh();
         }
+    }
+
+    /// <summary>„Sprawdź ponownie w KSeF” / „Pobierz UPO z KSeF” - krok wysyłki od razu, potem aktualny stan faktury.</summary>
+    private async Task CheckKsefAsync()
+    {
+        busy = true;
+        var result = await Api.PostAsync<bool>($"api/invoices/{Id}/ksef-check", new { });
+        busy = false;
+        problem = result.Problem;
+        if (result.Problem is null) await LoadAsync();
     }
 
     public void Dispose() => refreshTimer?.Dispose();

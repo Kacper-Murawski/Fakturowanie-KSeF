@@ -23,4 +23,8 @@ public sealed record KsefSubmissionDto(
     bool HasUpo,
     DateTime? CompletedAt,
     int FailedAttempts,
-    string? LastError);
+    string? LastError,
+    // „Wymaga wyjaśnienia” - faktura mogła trafić do KSeF, ale nie ma statusu końcowego (D58)
+    bool NeedsAttention = false,
+    // Czy aplikacja sama jeszcze sprawdza KSeF (status, UPO); false - tylko ręcznie („Sprawdź ponownie”, „Pobierz UPO”)
+    bool AutoChecking = false);

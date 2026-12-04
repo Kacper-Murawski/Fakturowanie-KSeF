@@ -159,6 +159,9 @@ erDiagram
         timestamptz CompletedAt
         int FailedAttempts "błędy komunikacji"
         string LastError
+        timestamptz NextAttemptAt "kolejny krok (brak - tylko ręcznie)"
+        timestamptz LastAttemptAt
+        timestamptz NeedsAttentionSince "wymaga wyjaśnienia"
     }
 
     ReceivedInvoices {

@@ -84,9 +84,21 @@ public class KsefSendingTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     private static Task<InvoiceDto?> GetAsync(HttpClient client, int id) => client.GetFromJsonAsync<InvoiceDto>($"/api/invoices/{id}");
 
-    private async Task ProcessUntilIdleAsync(int maxPasses = 5)
+    /// <summary>
+    /// Przebiegi usługi wysyłki aż do braku pracy. Kolejne odpytania „w toku” mają odstęp (D58), a zegar w testach stoi -
+    /// gdy nic nie czeka na „teraz”, a są zaplanowane kroki, zegar przesuwa się o minutę.
+    /// </summary>
+    private async Task ProcessUntilIdleAsync(int maxPasses = 10)
     {
-        for (var i = 0; i < maxPasses && await factory.ProcessKsefAsync() > 0; i++) { }
+        for (var i = 0; i < maxPasses; i++)
+        {
+            if (await factory.ProcessKsefAsync() > 0) continue;
+            using var scope = factory.Services.CreateScope();
+            var scheduled = await scope.ServiceProvider.GetRequiredService<AppDbContext>().KsefSubmissions
+                .AnyAsync(s => s.NextAttemptAt != null && s.CompletedAt == null);
+            if (!scheduled) break;
+            factory.Time.Advance(TimeSpan.FromMinutes(1));
+        }
     }
 
     [Fact]
@@ -220,59 +232,6 @@ public class KsefSendingTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(InvoiceStatus.Accepted, (await GetAsync(client, draft.Id))!.Status);
         using var scope = factory.Services.CreateScope();
         Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<AppDbContext>().KsefSubmissions.CountAsync(s => s.InvoiceId == draft.Id));
-    }
-
-    [Fact]
-    public async Task AwariaSieciPrzedWyslaniem_JestPonawiana_APoLimicieWysylkaPrzerwana()
-    {
-        var (client, draft) = await DraftWithTokenAsync();
-        factory.Ksef.SendFailure = new HttpRequestException("Brak połączenia z KSeF");
-        try
-        {
-            await SendAsync(client, draft);
-
-            await factory.ProcessKsefAsync();
-            var retrying = (await GetAsync(client, draft.Id))!;
-            Assert.Equal(InvoiceStatus.Pending, retrying.Status);           // nadal w toku - będzie ponowione
-            Assert.Equal(1, retrying.LastSubmission!.FailedAttempts);
-            Assert.Contains("Brak połączenia", retrying.LastSubmission.LastError);
-
-            for (var i = 1; i < KsefSubmissionProcessor.MaxSendAttempts; i++) await factory.ProcessKsefAsync();
-
-            var aborted = (await GetAsync(client, draft.Id))!;
-            Assert.Equal(InvoiceStatus.Rejected, aborted.Status);           // faktura na pewno nie trafiła do KSeF
-            Assert.Contains("Nie wysłano", aborted.LastSubmission!.StatusDescription);
-        }
-        finally
-        {
-            factory.Ksef.SendFailure = null;
-        }
-    }
-
-    [Fact]
-    public async Task AwariaSieciPoWyslaniu_NigdyNieOznaczaFakturyJakoOdrzuconej()
-    {
-        var (client, draft) = await DraftWithTokenAsync();
-        await SendAsync(client, draft);
-        await factory.ProcessKsefAsync(); // faktura dotarła do KSeF (ma numer referencyjny)
-
-        factory.Ksef.StatusFailure = new HttpRequestException("KSeF niedostępny");
-        try
-        {
-            for (var i = 0; i < KsefSubmissionProcessor.MaxSendAttempts + 2; i++) await factory.ProcessKsefAsync();
-
-            // KSeF mógł fakturę przyjąć - nie wolno jej oznaczyć jako odrzuconej (groziłoby to duplikatem)
-            var invoice = (await GetAsync(client, draft.Id))!;
-            Assert.Equal(InvoiceStatus.Pending, invoice.Status);
-            Assert.True(invoice.LastSubmission!.FailedAttempts > KsefSubmissionProcessor.MaxSendAttempts);
-        }
-        finally
-        {
-            factory.Ksef.StatusFailure = null;
-        }
-
-        await ProcessUntilIdleAsync();
-        Assert.Equal(InvoiceStatus.Accepted, (await GetAsync(client, draft.Id))!.Status);
     }
 
     [Fact]

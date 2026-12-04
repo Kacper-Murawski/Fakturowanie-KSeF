@@ -50,20 +50,71 @@ public sealed class FakeKsefGateway : IKsefGateway
 
     public Task<string> GenerateTestTokenAsync(string nip, CancellationToken ct = default) => Task.FromResult(ValidToken);
 
-    public Task<KsefSendResult> SendInvoiceAsync(string nip, string ksefToken, byte[] invoiceXml, CancellationToken ct = default)
+    /// <summary>Błąd po otwarciu sesji, ZANIM dokument dotarł do KSeF (faktury nie ma w sesji).</summary>
+    public Exception? FailAfterSessionOpened { get; set; }
+
+    /// <summary>Błąd PO przyjęciu dokumentu przez KSeF - odpowiedź nie dociera do aplikacji (KSEF-1).</summary>
+    public Exception? FailAfterAccept { get; set; }
+
+    /// <summary>Odpytanie o status zwraca „w toku” bez końca.</summary>
+    public bool ProcessingForever { get; set; }
+
+    /// <summary>
+    /// Ponowna wysyłka dokumentu już przyjętego daje status 440 „Duplikat faktury”. Domyślnie wyłączone - testy
+    /// wysyłają identyczne faktury różnych firm o tym samym NIP.
+    /// </summary>
+    public bool DetectDuplicates { get; set; }
+
+    /// <summary>Faktury w sesjach: numer sesji → (numer referencyjny faktury, skrót dokumentu).</summary>
+    public Dictionary<string, List<(string Reference, string Hash)>> Sessions { get; } = [];
+
+    private readonly HashSet<string> _acceptedHashes = [];
+    private readonly HashSet<string> _duplicates = [];
+
+    public Task<KsefSendResult> SendInvoiceAsync(string nip, string ksefToken, byte[] invoiceXml, Func<string, Task>? sessionOpened = null,
+        CancellationToken ct = default) => SendCoreAsync(nip, ksefToken, invoiceXml, sessionOpened);
+
+    private async Task<KsefSendResult> SendCoreAsync(string nip, string ksefToken, byte[] invoiceXml, Func<string, Task>? sessionOpened)
     {
         if (ksefToken != ValidToken) throw new KsefAuthenticationException("Nieprawidłowy token.");
         if (SendFailure is not null) throw SendFailure;
 
-        SentInvoices.Add((nip, invoiceXml));
         var n = Interlocked.Increment(ref _counter);
-        return Task.FromResult(new KsefSendResult($"SESJA-{n}", $"FAKTURA-{n}"));
+        var session = $"SESJA-{n}";
+        lock (Sessions) Sessions[session] = [];
+        if (sessionOpened is not null) await sessionOpened(session);
+        if (FailAfterSessionOpened is { } beforeSend) throw beforeSend;
+
+        SentInvoices.Add((nip, invoiceXml));
+        var reference = $"FAKTURA-{n}";
+        var hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(invoiceXml));
+        lock (Sessions)
+        {
+            Sessions[session].Add((reference, hash));
+            // Ten sam dokument przyjęty już wcześniej - KSeF zgłosi duplikat (440)
+            if (!_acceptedHashes.Add(hash) && DetectDuplicates) _duplicates.Add(reference);
+        }
+        if (FailAfterAccept is { } lost) throw lost;
+        return new KsefSendResult(session, reference);
+    }
+
+    public Task<string?> FindSessionInvoiceAsync(string nip, string ksefToken, string sessionReferenceNumber, string invoiceHash,
+        CancellationToken ct = default)
+    {
+        lock (Sessions)
+            return Task.FromResult(Sessions.TryGetValue(sessionReferenceNumber, out var list)
+                ? list.Where(x => x.Hash == invoiceHash).Select(x => (string?)x.Reference).FirstOrDefault()
+                : null);
     }
 
     public Task<KsefInvoiceStatus> GetInvoiceStatusAsync(string nip, string ksefToken, string sessionReferenceNumber,
         string invoiceReferenceNumber, CancellationToken ct = default)
     {
         if (StatusFailure is not null) throw StatusFailure;
+        lock (Sessions)
+            if (_duplicates.Contains(invoiceReferenceNumber))
+                return Task.FromResult(new KsefInvoiceStatus(440, "Duplikat faktury", [], null, null));
+        if (ProcessingForever) return Task.FromResult(new KsefInvoiceStatus(150, "Trwa przetwarzanie", [], null, null));
 
         return Task.FromResult(StatusResponses.Count > 0
             ? StatusResponses.Dequeue()

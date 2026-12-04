@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.RegularExpressions;
 using FakturowanieKSeF.Ksef;
@@ -205,6 +206,53 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await page.ClickAsync("button[type=submit]");
         await page.WaitForURLAsync(new Regex("/faktury/\\d+$"));
         await Expect(page.GetByText("Podstawa zwolnienia z VAT:")).ToBeVisibleAsync();
+    }
+
+    [E2EFact]
+    public async Task WysylkaDoKsef_BezStatusuKoncowego_WymagaWyjasnienia_ISprawdzPonownie()
+    {
+        var page = await fx.NewPageAsync();
+        await NewUserWithCompanyAsync(page);
+        await page.ClickAsync("text=Wygeneruj token testowy");
+        await Expect(page.GetByText("Wygenerowano token w testowym KSeF.")).ToBeVisibleAsync();
+
+        await page.GotoAsync("/faktury/nowa");
+        await FillManualBuyerAsync(page, "Kontrahent Wyjaśnienie S.A.", "1234563218");
+        await FillItemAsync(page, 0, "Usługa", "1", "100");
+        await page.ClickAsync("button[type=submit]");
+        await page.WaitForURLAsync(new Regex("/faktury/\\d+$"));
+        var id = int.Parse(page.Url.Split('/').Last());
+
+        fx.App.Ksef.ProcessingForever = true; // KSeF przyjął fakturę, ale nie kończy przetwarzania
+        try
+        {
+            await page.ClickAsync("text=Wyślij do KSeF");
+            using (var scope = fx.App.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<FakturowanieKSeF.Api.Data.AppDbContext>();
+                // Czekamy na wysłanie (numer referencyjny), potem „cofamy” wysyłkę o 25 godzin
+                for (var i = 0; i < 60 && !await db.KsefSubmissions.AnyAsync(s => s.InvoiceId == id && s.InvoiceReferenceNumber != null); i++)
+                    await Task.Delay(500);
+                await db.KsefSubmissions.Where(s => s.InvoiceId == id).ExecuteUpdateAsync(u => u
+                    .SetProperty(s => s.SentAt, DateTime.UtcNow.AddHours(-25))
+                    .SetProperty(s => s.NextAttemptAt, DateTime.UtcNow));
+            }
+
+            var attention = page.Locator("[data-testid=needs-attention]");
+            await Expect(attention).ToContainTextAsync("24 godzin", new() { Timeout = 30_000 });
+            await Expect(attention).ToContainTextAsync("nie pozwala wysłać jej ponownie");
+            await E2EFixture.ScreenshotAsync(page, "39-wymaga-wyjasnienia");
+        }
+        finally
+        {
+            fx.App.Ksef.ProcessingForever = false;
+        }
+
+        using (var scope = fx.App.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<FakturowanieKSeF.Api.Data.AppDbContext>().KsefSubmissions
+                .Where(s => s.InvoiceId == id).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastAttemptAt, (DateTime?)null));
+        await page.ClickAsync("text=Sprawdź ponownie w KSeF");
+        await Expect(page.Locator("[data-testid=status-badge]")).ToContainTextAsync("Przyjęta w KSeF", new() { Timeout = 30_000 });
     }
 
     [E2EFact]

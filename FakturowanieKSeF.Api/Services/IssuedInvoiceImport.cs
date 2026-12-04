@@ -68,6 +68,7 @@ public sealed partial class IssuedInvoiceImport(
 
                 foreach (var meta in page.Invoices)
                 {
+                    await CompleteSentInvoiceAsync(company.Id, meta, ct);
                     if (!await KnownAsync(company.Id, meta, ct))
                     {
                         if (downloaded + skipped >= MaxDownloadsPerSync)
@@ -127,6 +128,45 @@ public sealed partial class IssuedInvoiceImport(
 
         await db.SaveChangesAsync(ct);
         return new SyncResultDto(downloaded, complete, skipped);
+    }
+
+    /// <summary>
+    /// Faktura wysłana przez aplikację (ten sam skrót dokumentu), której numer KSeF nie jest jeszcze znany - np. odpowiedź
+    /// na wysyłkę nie dotarła albo KSeF zgłosił duplikat (KSEF-1, D58). Uzupełnia numer KSeF i stan „przyjęta” zamiast
+    /// pomijać dokument - inaczej faktura obecna w KSeF zostałaby w aplikacji na zawsze „w trakcie” lub „do wyjaśnienia”.
+    /// </summary>
+    private async Task CompleteSentInvoiceAsync(int companyId, KsefInvoiceMetadata meta, CancellationToken ct)
+    {
+        if (meta.InvoiceHash is not { } hash) return;
+        var submission = await db.KsefSubmissions.Include(s => s.Invoice)
+            .Where(s => s.Invoice.CompanyId == companyId && s.InvoiceHash == hash && s.Invoice.KsefNumber == null
+                        && s.Invoice.Status != Contracts.InvoiceStatus.Rejected)
+            .OrderByDescending(s => s.Id)
+            .FirstOrDefaultAsync(ct);
+        if (submission is null) return;
+
+        var now = time.GetUtcNow().UtcDateTime;
+        var accepted = meta.AcquisitionDate.UtcDateTime;
+        submission.KsefNumber = meta.KsefNumber;
+        submission.KsefAssignedAt = accepted;
+        submission.CompletedAt ??= now;
+        submission.StatusCode = 200;
+        submission.StatusDescription = "Faktura przyjęta przez KSeF - numer KSeF uzupełniony na podstawie faktur wystawionych pobranych z KSeF.";
+        submission.NeedsAttentionSince = null;
+        submission.NextAttemptAt = submission.SessionReferenceNumber is null || submission.UpoXml is not null ? null : now; // UPO z sesji aplikacji
+        submission.Invoice.Status = Contracts.InvoiceStatus.Accepted;
+        submission.Invoice.KsefNumber = meta.KsefNumber;
+        submission.Invoice.KsefAcceptedAt = accepted;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Faktura {InvoiceId}: numer KSeF {KsefNumber} uzupełniony z importu", submission.InvoiceId, meta.KsefNumber);
+        }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex, "Nie udało się uzupełnić numeru KSeF faktury {InvoiceId}", submission.InvoiceId);
+            await DbErrors.DiscardChangesAsync(db, ct);
+        }
     }
 
     /// <summary>
