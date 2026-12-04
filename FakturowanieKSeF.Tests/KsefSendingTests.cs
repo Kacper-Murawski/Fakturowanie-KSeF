@@ -90,6 +90,49 @@ public class KsefSendingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task NumerKsefZajetyPrzezInnaFirme_NieBlokujeWysylekPozostalychFirm()
+    {
+        // Firma A wysyła fakturę; zanim pozna numer KSeF, firma B o tym samym NIP importuje ją z KSeF (ISO-1).
+        // Wcześniej globalny indeks numeru KSeF zatrzymywał wtedy przetwarzanie wysyłek wszystkich firm.
+        var (clientA, invoiceA) = await DraftWithTokenAsync();
+        await SendAsync(clientA, invoiceA);
+        await factory.ProcessKsefAsync(); // faktura dotarła do KSeF, numer KSeF jeszcze nieznany
+
+        string reference, nip;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var submission = await db.KsefSubmissions.Include(s => s.Invoice).ThenInclude(i => i.Company)
+                .SingleAsync(s => s.InvoiceId == invoiceA.Id);
+            reference = submission.InvoiceReferenceNumber!;
+            nip = submission.Invoice.Company.Nip;
+        }
+        var ksefNumber = FakeKsefGateway.KsefNumber(nip, reference);
+        var xml = System.Text.Encoding.UTF8.GetString(factory.Ksef.SentInvoices.Last(s => s.Nip == nip).Xml);
+        var stored = factory.Time.GetUtcNow().AddMinutes(-5);
+        lock (factory.Ksef.Received)
+        {
+            if (!factory.Ksef.Issued.TryGetValue(nip, out var list)) factory.Ksef.Issued[nip] = list = [];
+            list.Add((new KsefInvoiceMetadata(ksefNumber, invoiceA.Number, invoiceA.IssueDate, stored, stored, nip, "Moja Firma",
+                0, 0, 0, "PLN", Convert.ToBase64String(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(xml)))), xml));
+        }
+
+        var clientB = await factory.CreateClientWithCompanyAsync(nip);
+        (await clientB.PostAsync("/api/company/ksef/test-token", null)).EnsureSuccessStatusCode();
+        var import = await clientB.PostAsync("/api/invoices/import-from-ksef", null);
+        Assert.True(import.IsSuccessStatusCode, await import.Content.ReadAsStringAsync());
+
+        var (clientC, invoiceC) = await DraftWithTokenAsync();
+        await SendAsync(clientC, invoiceC);
+        await ProcessUntilIdleAsync();
+
+        var a = (await GetAsync(clientA, invoiceA.Id))!;
+        Assert.Equal(InvoiceStatus.Accepted, a.Status);
+        Assert.Equal(ksefNumber, a.KsefNumber);
+        Assert.Equal(InvoiceStatus.Accepted, (await GetAsync(clientC, invoiceC.Id))!.Status);
+    }
+
+    [Fact]
     public async Task Wysylka_BezTokenuKsef_Zwraca409()
     {
         var client = await factory.CreateClientWithCompanyAsync();

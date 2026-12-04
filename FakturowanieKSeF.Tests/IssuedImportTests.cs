@@ -55,7 +55,7 @@ public class IssuedImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var xml = new Fa3XmlGenerator().Generate(invoice);
         if (kind != "VAT") xml = xml.Replace("<RodzajFaktury>VAT</RodzajFaktury>", $"<RodzajFaktury>{kind}</RodzajFaktury>");
 
-        var stored = DateTimeOffset.UtcNow.AddMinutes(-30);
+        var stored = factory.Time.GetUtcNow().AddMinutes(-30);
         var ksefNumber = $"{sellerNip}-20261102-{Random.Shared.NextInt64(0, 0xFFFFFFFFFFFF):X12}-00";
         var meta = new KsefInvoiceMetadata(ksefNumber, number, new DateOnly(2026, 11, 2), stored, stored, sellerNip, "Moja Firma",
             0, 0, 0, "PLN", Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(xml))));
@@ -128,7 +128,7 @@ public class IssuedImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var submission = await db.KsefSubmissions.SingleAsync(s => s.InvoiceId == own.Id);
-            var stored = DateTimeOffset.UtcNow.AddMinutes(-20);
+            var stored = factory.Time.GetUtcNow().AddMinutes(-20);
             factory.Ksef.Issued[nip] =
             [
                 (new KsefInvoiceMetadata(own.KsefNumber!, own.Number, own.IssueDate, stored, stored, nip, "Moja Firma", 0, 0, 0, "PLN",
@@ -161,6 +161,27 @@ public class IssuedImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var details = (await client.GetFromJsonAsync<InvoiceDto>($"/api/invoices/{vat.Id}"))!;
         Assert.Single(details.Corrections!);
         Assert.Equal(196.80m, details.Payment!.TotalDue); // 246,00 - 49,20
+    }
+
+    [Fact]
+    public async Task DwieFirmyOTymSamymNip_ImportujaTeSameFakturyNiezaleznie()
+    {
+        // Np. właściciel i biuro rachunkowe na osobnych kontach (D56) - numer KSeF unikalny tylko w obrębie firmy (ISO-1)
+        var nip = TestUsers.RandomNip();
+        var clientA = await factory.CreateClientWithCompanyAsync(nip);
+        var clientB = await factory.CreateClientWithCompanyAsync(nip);
+        foreach (var c in new[] { clientA, clientB })
+            (await c.PostAsync("/api/company/ksef/test-token", null)).EnsureSuccessStatusCode();
+        var ksefNumber = PublishExternal(nip, "WSPOLNA/1/2026", 100m);
+
+        foreach (var c in new[] { clientA, clientB })
+        {
+            var result = await c.PostAsync("/api/invoices/import-from-ksef", null);
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            Assert.Equal(1, (await result.Content.ReadFromJsonAsync<SyncResultDto>())!.Downloaded);
+            var list = (await c.GetFromJsonAsync<PagedResult<InvoiceListItemDto>>("/api/invoices"))!;
+            Assert.Equal(ksefNumber, (await c.GetFromJsonAsync<InvoiceDto>($"/api/invoices/{list.Items.Single().Id}"))!.KsefNumber);
+        }
     }
 
     [Fact]

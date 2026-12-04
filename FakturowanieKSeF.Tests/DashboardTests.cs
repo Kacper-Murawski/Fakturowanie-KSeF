@@ -11,8 +11,8 @@ namespace FakturowanieKSeF.Tests;
 /// <summary>Dane wykresów pulpitu: miesiące, wiekowanie należności, najwięksi nabywcy, izolacja.</summary>
 public class DashboardTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
-    private static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,
-        TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw")).DateTime);
+    /// <summary>„Dziś” według zegara aplikacji w testach (czas polski).</summary>
+    private DateOnly Today => factory.Time.Today;
 
     private static SaveInvoiceRequest Invoice(string buyer, DateOnly issue, DateOnly due, decimal price)
     {
@@ -49,7 +49,7 @@ public class DashboardTests(ApiFactory factory) : IClassFixture<ApiFactory>
             {
                 CompanyId = companyId, KsefNumber = $"1234563218-20261101-{Random.Shared.NextInt64(0, 0xFFFFFFFFFFFF):X12}-00",
                 InvoiceNumber = "K/1", SellerNip = "1234563218", SellerName = "Dostawca", IssueDate = thisMonth, Currency = "PLN",
-                TotalNet = 300m, TotalVat = 69m, TotalGross = 369m, KsefAcceptedAt = DateTime.UtcNow, Xml = "<x/>", DownloadedAt = DateTime.UtcNow
+                TotalNet = 300m, TotalVat = 69m, TotalGross = 369m, KsefAcceptedAt = factory.Time.UtcDateTime, Xml = "<x/>", DownloadedAt = factory.Time.UtcDateTime
             });
             await db.SaveChangesAsync();
         }

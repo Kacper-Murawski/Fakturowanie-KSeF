@@ -70,10 +70,10 @@ public class PaymentApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         return (client, invoice);
     }
 
-    private static async Task<PaymentInfoDto> PayAsync(HttpClient client, string url, decimal amount, DateOnly? paidOn = null)
+    private async Task<PaymentInfoDto> PayAsync(HttpClient client, string url, decimal amount, DateOnly? paidOn = null)
     {
         var response = await client.PostAsJsonAsync($"{url}/payments",
-            new AddPaymentRequest { PaidOn = paidOn ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1), Amount = amount, Note = "przelew" });
+            new AddPaymentRequest { PaidOn = paidOn ?? factory.Time.Today.AddDays(-1), Amount = amount, Note = "przelew" });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<PaymentInfoDto>())!;
     }
@@ -122,7 +122,7 @@ public class PaymentApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var overpayText = System.Text.RegularExpressions.Regex.Unescape(await overpay.Content.ReadAsStringAsync());
         Assert.Contains("Kwota przekracza pozostałą do zapłaty (1\u00A0897,50)", overpayText);
 
-        var future = await client.PostAsJsonAsync(url, new AddPaymentRequest { PaidOn = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(5), Amount = 10m });
+        var future = await client.PostAsJsonAsync(url, new AddPaymentRequest { PaidOn = factory.Time.Today.AddDays(5), Amount = 10m });
         Assert.Equal(HttpStatusCode.BadRequest, future.StatusCode);
         Assert.Contains("nie może być późniejsza niż dzisiaj", System.Text.RegularExpressions.Regex.Unescape(await future.Content.ReadAsStringAsync()));
 
@@ -181,8 +181,8 @@ public class PaymentApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             {
                 CompanyId = company.Id, KsefNumber = $"1234563218-20261030-{Guid.NewGuid():N}"[..37] + "-00",
                 InvoiceNumber = number, SellerNip = "1234563218", SellerName = "Hurtownia", IssueDate = new DateOnly(2026, 9, 1),
-                DueDate = due, TotalNet = 100m, TotalVat = 23m, TotalGross = 123m, KsefAcceptedAt = DateTime.UtcNow,
-                DownloadedAt = DateTime.UtcNow, Xml = ReceivedInvoicesTests.ForeignInvoiceXml("1234563218", nip, number, 3)
+                DueDate = due, TotalNet = 100m, TotalVat = 23m, TotalGross = 123m, KsefAcceptedAt = factory.Time.UtcDateTime,
+                DownloadedAt = factory.Time.UtcDateTime, Xml = ReceivedInvoicesTests.ForeignInvoiceXml("1234563218", nip, number, 3)
             };
             var overdue = New("FV/1", new DateOnly(2026, 9, 15));
             var current = New("FV/2", new DateOnly(2099, 1, 1));

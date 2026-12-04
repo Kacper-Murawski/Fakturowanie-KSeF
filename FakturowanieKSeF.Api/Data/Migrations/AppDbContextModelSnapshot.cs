@@ -538,15 +538,13 @@ namespace FakturowanieKSeF.Api.Data.Migrations
 
                     b.HasIndex("CustomerId");
 
-                    b.HasIndex("KsefNumber")
-                        .IsUnique()
-                        .HasFilter("\"KsefNumber\" IS NOT NULL");
-
                     b.HasIndex("ProformaId");
 
                     b.HasIndex("CompanyId", "IssueDate");
 
-                    b.HasIndex("CompanyId", "KsefNumber");
+                    b.HasIndex("CompanyId", "KsefNumber")
+                        .IsUnique()
+                        .HasFilter("\"KsefNumber\" IS NOT NULL");
 
                     b.HasIndex("CompanyId", "Number")
                         .IsUnique()

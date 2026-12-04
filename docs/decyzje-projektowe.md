@@ -1303,3 +1303,41 @@ albo decyzja razem z poprawką FAK-3; limit tokenu 1/min lub 10/godz.; komunikat
 jednym użytkownikiem, nie utrudniając normalnej pracy. Szczegóły infrastruktury są potrzebne administratorowi (log),
 a nie użytkownikowi - ich ujawnienie ułatwia rozpoznanie środowiska.
 
+## D55. Zatrzymany zegar aplikacji w testach (TST-1, TST-2)
+
+**Kontekst:** dane testowe mają stałe daty z listopada 2026, a serwer w testach używał prawdziwego zegara. Upływ czasu
+psuł testy bez żadnej zmiany kodu: od 16.11.2026 faktura „w terminie” (termin 15.11) stała się przeterminowana, a od
+29.11.2026 faktury w atrapie KSeF (30.10) wypadły z okna pierwszej synchronizacji (30 dni) - CI czerwone w okresie
+oddawania pracy. Testy liczyły też „dziś” inaczej niż serwer (dzień UTC zamiast polskiego).
+
+**Decyzja (wybór autora):** w testach API aplikacja dostaje zegar testowy (`TestClock`, `TimeProvider`) zatrzymany na
+10.11.2026 12:00 czasu polskiego. Daty w danych testowych zostają (są zgodne ze zrzutami w pracy). Z tego samego zegara
+korzystają znaczniki `CreatedAt`/`UpdatedAt` w bazie (`AppDbContext` przyjmuje `TimeProvider`) i atrapa KSeF; testy
+liczą „dziś” z `factory.Time.Today`, a upływ czasu symulują `Advance`. Testy E2E i ciasteczek sesji zostają przy
+prawdziwym zegarze, bo przeglądarka i klient HTTP oceniają daty według prawdziwego czasu. Przy okazji
+`GET /api/invoices/next-number` liczy domyślną datę według czasu polskiego z `TimeProvider` (wcześniej `DateTime.Today` serwera).
+
+**Alternatywy:** daty w danych testowych liczone względem dnia uruchomienia (zrzuty i opisy z datami zmieniałyby się);
+pakiet `Microsoft.Extensions.TimeProvider.Testing` (dodatkowa zależność - własna klasa ma kilkanaście linii).
+
+**Uzasadnienie:** testy są powtarzalne niezależnie od daty uruchomienia, a reguły zależne od czasu (terminy płatności,
+okna synchronizacji, przypomnienia) można sprawdzać przesuwając zegar zamiast zmieniać dane w bazie.
+
+## D56. Ten sam NIP w kilku firmach, numer KSeF unikalny w obrębie firmy (ISO-1)
+
+**Kontekst:** przegląd kodu (ISO-1, krytyczne) wykazał, że numer KSeF faktury był unikalny w całej tabeli faktur,
+a NIP firmy nie. Gdy firma B o tym samym NIP zaimportowała z KSeF fakturę firmy A, zanim A zapisała jej numer KSeF,
+zapis A naruszał indeks i zatrzymywał przetwarzanie wysyłek do KSeF wszystkich firm; import drugiej firmy o tym samym
+NIP był trwale blokowany (409).
+
+**Decyzja (wybór autora):** kilka firm w aplikacji może mieć ten sam NIP (np. właściciel i biuro rachunkowe na osobnych
+kontach; w testowym KSeF token dla NIP może wygenerować każdy). Numer KSeF jest unikalny w obrębie firmy - indeks
+`(CompanyId, KsefNumber)` zamiast globalnego. Każda firma importuje te same faktury niezależnie.
+
+**Alternatywy:** unikalny NIP firmy w całej aplikacji (drugie konto dostaje komunikat i prosi właściciela o zaproszenie,
+D46) - wymagałby sprawdzenia istniejących danych i blokowałby osobne konta tej samej firmy.
+
+**Uzasadnienie:** dane jednej firmy (także numery KSeF) nie mogą wpływać na działanie innej - indeks w obrębie firmy
+zamyka tę ścieżkę bez ograniczania modelu kont. Izolację błędów zapisu w usługach w tle (żeby żaden pojedynczy błąd
+nie zatrzymywał kolejki) dodaje osobna poprawka (ISO-2, KSEF-6).
+
