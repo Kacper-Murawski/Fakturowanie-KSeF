@@ -22,7 +22,7 @@ flowchart TB
 | E2E | Microsoft.Playwright, Chromium (`pl-PL`), aplikacja na Kestrel | `E2E_TESTS=1 dotnet test` | tak |
 | Na żywo z testowym KSeF | prawdziwa bramka + `api-test.ksef.mf.gov.pl` | `KSEF_LIVE_TESTS=1 dotnet test --filter KsefLiveTests` | nie (wymaga dostępu do KSeF) |
 
-Łącznie **366 przypadków testowych**. CI w GitHub Actions uruchamia przy każdym wypchnięciu zmian testy
+Łącznie **367 przypadków testowych**. CI w GitHub Actions uruchamia przy każdym wypchnięciu zmian testy
 jednostkowe, integracyjne i E2E.
 
 ## Zakres
@@ -59,6 +59,20 @@ jednostkowe, integracyjne i E2E.
 | Wykaz podatników VAT | `WhiteListAddressTests`, `VatWhiteListClientTests`, `VatRegistryApiTests`, `VatRegistryLimitTests`, testy rachunku w `ReceivedInvoicesTests` | rozbiór adresu z wykazu; odczyt odpowiedzi i błędów API MF (wyszukiwanie, sprawdzenie rachunku); pamięć podręczna; limity dzienne (także na adres IP klienta - kilka kont z jednego komputera dzieli pulę); awaria MF; zapis wyniku sprawdzenia, rachunki zagraniczne, izolacja |
 | Interfejs (E2E) | `UserScenariosE2ETests` | główne scenariusze użytkownika i regresje błędów interfejsu |
 | Na żywo | `KsefLiveTests` | prawdziwy testowy KSeF: wysyłka, numer KSeF, UPO; faktura firmy A odebrana przez firmę B; faktura korygująca przyjęta przez KSeF; faktura oznaczona jako zapłacona przyjęta przez KSeF |
+
+## Zegar w testach
+
+Aplikacja w testach API używa zegara testowego (`TestClock`) zatrzymanego na **10.11.2026 12:00 czasu polskiego** (D55).
+Dane testowe mają stałe daty z listopada 2026 (zgodne ze zrzutami ekranu w pracy), więc wynik testów nie zależy od dnia
+uruchomienia. Wcześniej serwer używał prawdziwego zegara i testy zaczęły zawodzić same z siebie: od 16.11.2026 test
+filtra „po terminie”, od 29.11.2026 sześć testów faktur otrzymanych (znalezisko TST-1 z przeglądu kodu).
+
+- „Dziś” w testach: `factory.Time.Today` (dzień czasu polskiego, tak jak liczy go serwer), chwila: `factory.Time.UtcDateTime`.
+- Upływ czasu: `factory.Time.Advance(...)` - np. `ClockTests` sprawdza, że faktura z terminem 15.11 po 6 dniach jest po terminie.
+  Klasa przesuwająca zegar ma własną instancję aplikacji, żeby nie wpływać na inne testy.
+- Znaczniki `CreatedAt`/`UpdatedAt` w bazie i atrapa KSeF korzystają z tego samego zegara.
+- Testy E2E i testy ciasteczek sesji używają prawdziwego zegara (przeglądarka i klient HTTP sprawdzają daty według
+  prawdziwego czasu).
 
 ## Atrapa KSeF
 
