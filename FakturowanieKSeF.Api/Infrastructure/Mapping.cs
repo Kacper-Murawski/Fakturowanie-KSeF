@@ -122,5 +122,6 @@ public static class Mapping
     public static KsefSubmissionDto ToDto(this KsefSubmission s) => new(
         s.SentAt, s.StatusCode, s.StatusDescription,
         string.IsNullOrEmpty(s.StatusDetails) ? [] : s.StatusDetails.Split('\n'),
-        s.KsefNumber, s.KsefAssignedAt, s.UpoXml is not null, s.CompletedAt, s.FailedAttempts, s.LastError);
+        s.KsefNumber, s.KsefAssignedAt, s.UpoXml is not null, s.CompletedAt, s.FailedAttempts, s.LastError,
+        s.NeedsAttentionSince is not null, s.NextAttemptAt is not null);
 }

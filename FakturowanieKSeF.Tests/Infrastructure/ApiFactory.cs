@@ -20,6 +20,15 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly string _connectionString;
 
+    /// <summary>
+    /// Zegar aplikacji w testach - zatrzymany na <see cref="TestClock.Start"/> (TST-1). Testy E2E nadpisują
+    /// <see cref="UseRealClock"/>, bo przeglądarka używa prawdziwej daty.
+    /// </summary>
+    public TestClock Time { get; } = new();
+
+    /// <summary>Prawdziwy zegar zamiast zatrzymanego (testy E2E w przeglądarce).</summary>
+    protected virtual bool UseRealClock => false;
+
     public FakeKsefGateway Ksef { get; } = new();
 
     public FakeVatWhiteList VatWhiteList { get; } = new();
@@ -29,10 +38,22 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public FakeNbpClient Nbp { get; } = new();
 
     /// <summary>Jeden przebieg kolejki e-mail (tak, jak zrobiłaby to usługa w tle).</summary>
+    /// <remarks>
+    /// Przebiegi powtarzane, aż kolejka nie ma wiadomości do wysłania: przy zatrzymanym zegarze wszystkie wiadomości
+    /// mają ten sam czas próby, a jeden przebieg obsługuje 20 najstarszych - wiadomości innych testów klasy nie mogą
+    /// zasłonić wiadomości sprawdzanej. Wiadomości po nieudanej próbie czekają na odstęp, więc pętla się kończy.
+    /// </remarks>
     public async Task<int> ProcessEmailsAsync()
     {
-        using var scope = Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<FakturowanieKSeF.Api.Services.Email.EmailOutbox>().ProcessAsync();
+        var total = 0;
+        for (var i = 0; i < 50; i++)
+        {
+            using var scope = Services.CreateScope();
+            var processed = await scope.ServiceProvider.GetRequiredService<FakturowanieKSeF.Api.Services.Email.EmailOutbox>().ProcessAsync();
+            total += processed;
+            if (processed == 0) break;
+        }
+        return total;
     }
 
     /// <summary>Dodatkowa konfiguracja w klasach pochodnych (np. testy E2E z włączoną usługą w tle).</summary>
@@ -87,6 +108,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<FakturowanieKSeF.Api.Integrations.VatWhiteList.IVatWhiteListClient>(VatWhiteList);
             services.AddSingleton<FakturowanieKSeF.Api.Services.Email.IEmailSender>(Email);
             services.AddSingleton<FakturowanieKSeF.Api.Integrations.Nbp.INbpClient>(Nbp);
+            if (!UseRealClock)
+            {
+                services.AddSingleton<TimeProvider>(Time);
+                Ksef.Clock = Time;
+            }
         });
     }
 

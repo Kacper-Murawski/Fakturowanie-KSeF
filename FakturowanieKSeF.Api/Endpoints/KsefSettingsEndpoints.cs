@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using FakturowanieKSeF.Api.Data;
 using FakturowanieKSeF.Api.Infrastructure;
 using FakturowanieKSeF.Api.Services;
@@ -78,6 +79,12 @@ public static class KsefSettingsEndpoints
         group.MapDelete("/token", async (CurrentCompany current, AppDbContext db, CancellationToken ct) =>
             {
                 if (await current.FindAsync(ct) is not { } company) return ApiErrors.CompanyRequired();
+
+                // Bez tokenu nie da się dokończyć wysyłek w toku (faktura mogła już trafić do KSeF) - P7, D58
+                var open = await db.KsefSubmissions.CountAsync(s => s.Invoice.CompanyId == company.Id && s.CompletedAt == null, ct);
+                if (open > 0)
+                    return ApiErrors.Conflict($"Nie można usunąć tokenu - {open} {(open == 1 ? "faktura jest" : "faktury są")} w trakcie wysyłki do KSeF. "
+                                              + "Zaczekaj na zakończenie albo zastąp token nowym.");
 
                 company.KsefTokenEncrypted = null;
                 company.KsefTokenUpdatedAt = null;

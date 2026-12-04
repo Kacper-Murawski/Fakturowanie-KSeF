@@ -61,4 +61,19 @@ public class KsefSubmission
     /// <summary>Ostatni błąd komunikacji (do diagnostyki; nie jest to odrzucenie faktury przez KSeF).</summary>
     [MaxLength(1000)]
     public string? LastError { get; set; }
+
+    /// <summary>
+    /// Najwcześniejsza chwila kolejnego kroku (wysyłka, odpytanie o status, pobranie UPO) - odstępy rosną po błędach
+    /// i przy długim przetwarzaniu (KSEF-4, KSEF-5). Brak = bez automatycznych prób (np. UPO po 7 dniach - tylko ręcznie).
+    /// </summary>
+    public DateTime? NextAttemptAt { get; set; }
+
+    /// <summary>Chwila ostatniego kroku (automatycznego lub ręcznego „Sprawdź ponownie w KSeF”).</summary>
+    public DateTime? LastAttemptAt { get; set; }
+
+    /// <summary>
+    /// Od kiedy wysyłka „wymaga wyjaśnienia”: faktura mogła trafić do KSeF, ale nie ma statusu końcowego (np. 24 h
+    /// przetwarzania, brak lub odrzucenie tokenu, duplikat). Nigdy nie oznaczamy jej wtedy jako odrzuconej (D25, D58).
+    /// </summary>
+    public DateTime? NeedsAttentionSince { get; set; }
 }

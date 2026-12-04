@@ -22,7 +22,7 @@ flowchart TB
 | E2E | Microsoft.Playwright, Chromium (`pl-PL`), aplikacja na Kestrel | `E2E_TESTS=1 dotnet test` | tak |
 | Na żywo z testowym KSeF | prawdziwa bramka + `api-test.ksef.mf.gov.pl` | `KSEF_LIVE_TESTS=1 dotnet test --filter KsefLiveTests` | nie (wymaga dostępu do KSeF) |
 
-Łącznie **366 przypadków testowych**. CI w GitHub Actions uruchamia przy każdym wypchnięciu zmian testy
+Łącznie **390 przypadków testowych**. CI w GitHub Actions uruchamia przy każdym wypchnięciu zmian testy
 jednostkowe, integracyjne i E2E.
 
 ## Zakres
@@ -59,6 +59,44 @@ jednostkowe, integracyjne i E2E.
 | Wykaz podatników VAT | `WhiteListAddressTests`, `VatWhiteListClientTests`, `VatRegistryApiTests`, `VatRegistryLimitTests`, testy rachunku w `ReceivedInvoicesTests` | rozbiór adresu z wykazu; odczyt odpowiedzi i błędów API MF (wyszukiwanie, sprawdzenie rachunku); pamięć podręczna; limity dzienne (także na adres IP klienta - kilka kont z jednego komputera dzieli pulę); awaria MF; zapis wyniku sprawdzenia, rachunki zagraniczne, izolacja |
 | Interfejs (E2E) | `UserScenariosE2ETests` | główne scenariusze użytkownika i regresje błędów interfejsu |
 | Na żywo | `KsefLiveTests` | prawdziwy testowy KSeF: wysyłka, numer KSeF, UPO; faktura firmy A odebrana przez firmę B; faktura korygująca przyjęta przez KSeF; faktura oznaczona jako zapłacona przyjęta przez KSeF |
+
+## Odporność wysyłki do KSeF
+
+`KsefResilienceTests` (D58, osobna instancja aplikacji z przesuwanym zegarem), na atrapie KSeF z symulacją utraty
+odpowiedzi po przyjęciu, błędu po otwarciu sesji, duplikatu 440 i przetwarzania bez końca:
+- odpowiedź utracona po przyjęciu - faktura odnaleziona w sesji po skrócie, **wysłana dokładnie raz**, przyjęta;
+- błąd po otwarciu sesji (faktury nie ma w sesji) - wysłana ponownie, jedna faktura w KSeF;
+- awaria przed wysłaniem - ponowienia z odstępem, `Rejected` dopiero po 24 h;
+- awaria po wysłaniu - nigdy `Rejected`, po 24 h „wymaga wyjaśnienia”, po powrocie KSeF przyjęta;
+- przetwarzanie ponad 24 h - „wymaga wyjaśnienia”, w godzinę kilkanaście odpytań zamiast 1200, „Sprawdź ponownie”
+  (i odmowa przy zbyt częstym sprawdzaniu);
+- 200 bez numeru KSeF - nie jest odrzuceniem; 440 - „wymaga wyjaśnienia”, numer uzupełnia import;
+- czekające wysyłki nie blokują nowych; usunięcie tokenu przy wysyłce w toku - 409;
+- UPO przez 7 dni z rosnącym odstępem, potem ręcznie; odrzucenie tokenu tylko dla 400/401/403.
+
+E2E `WysylkaDoKsef_BezStatusuKoncowego_WymagaWyjasnienia_ISprawdzPonownie` - komunikat i przycisk w przeglądarce.
+
+## Izolacja błędów usług w tle
+
+`BackgroundIsolationTests` (D57): błąd harmonogramu jednej firmy nie wstrzymuje faktur cyklicznych innych, a po 3 dniach
+błędów z rzędu harmonogram jest wstrzymywany (zegar przesuwany o kolejne dni); błąd jednej firmy nie zatrzymuje
+automatycznych przypomnień innych; nieczytelny token jednej firmy nie przerywa cyklicznej synchronizacji pozostałych
+(błąd zapisany przy firmie, chwila synchronizacji zapisana); równoległa synchronizacja tej samej faktury kończy się bez
+błędu i bez duplikatu; ręczny numer `FV/2147483647/…` nie psuje numeracji automatycznej.
+
+## Zegar w testach
+
+Aplikacja w testach API używa zegara testowego (`TestClock`) zatrzymanego na **10.11.2026 12:00 czasu polskiego** (D55).
+Dane testowe mają stałe daty z listopada 2026 (zgodne ze zrzutami ekranu w pracy), więc wynik testów nie zależy od dnia
+uruchomienia. Wcześniej serwer używał prawdziwego zegara i testy zaczęły zawodzić same z siebie: od 16.11.2026 test
+filtra „po terminie”, od 29.11.2026 sześć testów faktur otrzymanych (znalezisko TST-1 z przeglądu kodu).
+
+- „Dziś” w testach: `factory.Time.Today` (dzień czasu polskiego, tak jak liczy go serwer), chwila: `factory.Time.UtcDateTime`.
+- Upływ czasu: `factory.Time.Advance(...)` - np. `ClockTests` sprawdza, że faktura z terminem 15.11 po 6 dniach jest po terminie.
+  Klasa przesuwająca zegar ma własną instancję aplikacji, żeby nie wpływać na inne testy.
+- Znaczniki `CreatedAt`/`UpdatedAt` w bazie i atrapa KSeF korzystają z tego samego zegara.
+- Testy E2E i testy ciasteczek sesji używają prawdziwego zegara (przeglądarka i klient HTTP sprawdzają daty według
+  prawdziwego czasu).
 
 ## Atrapa KSeF
 

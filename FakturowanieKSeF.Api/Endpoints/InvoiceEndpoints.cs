@@ -191,6 +191,7 @@ public static class InvoiceEndpoints
                 invoice.KsefSubmissions.Add(new KsefSubmission
                 {
                     SentAt = time.GetUtcNow().UtcDateTime,
+                    NextAttemptAt = time.GetUtcNow().UtcDateTime,
                     SentXml = System.Text.Encoding.UTF8.GetString(xml),
                     InvoiceHash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(xml))
                 });
@@ -203,6 +204,27 @@ public static class InvoiceEndpoints
                 return Results.Accepted($"/api/invoices/{invoice.Id}", invoice.ToDto());
             })
             .WithSummary("Wysłanie faktury do KSeF (asynchronicznie; status Pending do czasu odpowiedzi KSeF)");
+
+        group.MapPost("/{id:int}/ksef-check", async (int id, CurrentCompany current, AppDbContext db, KsefSubmissionProcessor processor,
+                TimeProvider time, CancellationToken ct) =>
+            {
+                if (await current.FindAsync(ct) is not { } company) return ApiErrors.CompanyRequired();
+                var submission = await db.KsefSubmissions.AsNoTracking()
+                    .Where(s => s.InvoiceId == id && s.Invoice.CompanyId == company.Id)
+                    .OrderByDescending(s => s.Id)
+                    .Select(s => new { s.Id, s.LastAttemptAt })
+                    .FirstOrDefaultAsync(ct);
+                if (submission is null) return ApiErrors.NotFound("wysyłka faktury do KSeF");
+                // Każde sprawdzenie to zapytania do KSeF - nie częściej niż co 30 s
+                if (submission.LastAttemptAt is { } last && time.GetUtcNow().UtcDateTime - last < TimeSpan.FromSeconds(30))
+                    return Results.Problem(title: "KSeF był sprawdzany przed chwilą - spróbuj ponownie za pół minuty.",
+                        statusCode: StatusCodes.Status429TooManyRequests);
+
+                return await processor.CheckNowAsync(submission.Id, ct)
+                    ? Results.NoContent() // aktualny stan: GET /api/invoices/{id}
+                    : ApiErrors.Conflict("Faktura ma już status końcowy i UPO - nie ma czego sprawdzać.");
+            })
+            .WithSummary("Sprawdzenie stanu faktury w KSeF teraz („Sprawdź ponownie” / „Pobierz UPO”), także po wstrzymaniu automatycznych prób");
 
         group.MapGet("/{id:int}/upo", async (int id, CurrentCompany current, AppDbContext db, CancellationToken ct) =>
             {
@@ -297,11 +319,12 @@ public static class InvoiceEndpoints
             })
             .WithSummary("Pobranie z KSeF faktur sprzedażowych wystawionych poza aplikacją (nie częściej niż raz na minutę) - D44");
 
-        group.MapGet("/next-number", async (DateOnly? issueDate, InvoiceKind? kind, CurrentCompany current, InvoiceNumbering numbering, CancellationToken ct) =>
+        group.MapGet("/next-number", async (DateOnly? issueDate, InvoiceKind? kind, CurrentCompany current, InvoiceNumbering numbering,
+                TimeProvider time, CancellationToken ct) =>
             {
                 if (await current.FindAsync(ct) is not { } company) return ApiErrors.CompanyRequired();
 
-                var number = await numbering.NextAsync(company.Id, issueDate ?? DateOnly.FromDateTime(DateTime.Today), kind ?? InvoiceKind.Vat, ct);
+                var number = await numbering.NextAsync(company.Id, issueDate ?? PolishDate.Today(time), kind ?? InvoiceKind.Vat, ct);
                 return Results.Ok(new { number });
             })
             .WithSummary("Propozycja kolejnego numeru faktury");

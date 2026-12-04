@@ -18,14 +18,21 @@ namespace FakturowanieKSeF.Ksef;
 /// <summary>Wynik przyjęcia faktury do przetwarzania przez KSeF.</summary>
 public sealed record KsefSendResult(string SessionReferenceNumber, string InvoiceReferenceNumber);
 
-/// <summary>Stan przetwarzania faktury w KSeF (kod 150 - w toku, 200 - przyjęta, inne - odrzucona).</summary>
+/// <summary>
+/// Stan przetwarzania faktury w KSeF: 100/150 - w toku, 200 z numerem KSeF - przyjęta, 440 - duplikat (faktura już jest
+/// w KSeF), ≥ 400 - odrzucona. Kod 200 bez numeru KSeF traktujemy jak „w toku” (KSEF-15) - numer pojawi się przy kolejnym
+/// odpytaniu, a oznaczenie odrzucenia faktury przyjętej groziłoby duplikatem (D25).
+/// </summary>
 public sealed record KsefInvoiceStatus(int Code, string Description, IReadOnlyList<string> Details, string? KsefNumber, DateTimeOffset? AcceptedAt)
 {
     public const int Processing = 150;
     public const int Accepted = 200;
+    public const int Duplicate = 440;
 
-    public bool IsProcessing => Code is Processing or 100;
     public bool IsAccepted => Code == Accepted && KsefNumber is not null;
+    public bool IsDuplicate => Code == Duplicate;
+    public bool IsRejected => Code >= 400 && !IsDuplicate;
+    public bool IsProcessing => !IsAccepted && !IsDuplicate && !IsRejected;
 }
 
 /// <summary>Metadane faktury z KSeF (wynik wyszukiwania - bez treści faktury).</summary>
@@ -72,8 +79,19 @@ public interface IKsefGateway
     /// </summary>
     Task<string> GenerateTestTokenAsync(string nip, CancellationToken ct = default);
 
-    /// <summary>Otwiera sesję interaktywną i wysyła zaszyfrowaną fakturę.</summary>
-    Task<KsefSendResult> SendInvoiceAsync(string nip, string ksefToken, byte[] invoiceXml, CancellationToken ct = default);
+    /// <summary>
+    /// Otwiera sesję interaktywną i wysyła zaszyfrowaną fakturę. <paramref name="sessionOpened"/> jest wywoływane z numerem
+    /// sesji PRZED wysłaniem dokumentu - aplikacja zapisuje go, żeby po utracie odpowiedzi sprawdzić, czy faktura dotarła
+    /// (KSEF-1), zamiast wysyłać ją ponownie.
+    /// </summary>
+    Task<KsefSendResult> SendInvoiceAsync(string nip, string ksefToken, byte[] invoiceXml, Func<string, Task>? sessionOpened = null,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Numer referencyjny faktury o podanym skrócie SHA-256 (Base64) w sesji albo <c>null</c>, gdy jej tam nie ma -
+    /// rozstrzyga, czy faktura dotarła do KSeF, gdy odpowiedź na wysyłkę nie dotarła do aplikacji.
+    /// </summary>
+    Task<string?> FindSessionInvoiceAsync(string nip, string ksefToken, string sessionReferenceNumber, string invoiceHash, CancellationToken ct = default);
 
     Task<KsefInvoiceStatus> GetInvoiceStatusAsync(string nip, string ksefToken, string sessionReferenceNumber, string invoiceReferenceNumber, CancellationToken ct = default);
 
@@ -145,9 +163,13 @@ public sealed class KsefGateway(
         throw new KsefAuthenticationException("Przekroczono czas oczekiwania na aktywację tokenu w KSeF.");
     }
 
-    public async Task<KsefSendResult> SendInvoiceAsync(string nip, string ksefToken, byte[] invoiceXml, CancellationToken ct = default)
+    public Task<KsefSendResult> SendInvoiceAsync(string nip, string ksefToken, byte[] invoiceXml, Func<string, Task>? sessionOpened = null,
+        CancellationToken ct = default) =>
+        WithAccessTokenAsync(nip, ksefToken, accessToken => SendInvoiceCoreAsync(accessToken, invoiceXml, sessionOpened, ct), ct);
+
+    private async Task<KsefSendResult> SendInvoiceCoreAsync(string accessToken, byte[] invoiceXml, Func<string, Task>? sessionOpened,
+        CancellationToken ct)
     {
-        var accessToken = await GetAccessTokenAsync(nip, ksefToken, ct);
         await cryptography.WarmupAsync(ct);
 
         // Klucz AES-256 sesji szyfrowany kluczem publicznym MF; faktura szyfrowana kluczem sesji
@@ -162,6 +184,7 @@ public sealed class KsefGateway(
                 initializationVector: encryption.EncryptionInfo.InitializationVector,
                 publicKeyId: encryption.EncryptionInfo.PublicKeyId)
             .Build(), accessToken, cancellationToken: ct);
+        if (sessionOpened is not null) await sessionOpened(session.ReferenceNumber);
 
         var encrypted = cryptography.EncryptBytesWithAES256(invoiceXml, encryption.CipherKey, encryption.CipherIv);
         var plainMeta = cryptography.GetMetaData(invoiceXml);
@@ -176,11 +199,25 @@ public sealed class KsefGateway(
         return new KsefSendResult(session.ReferenceNumber, sent.ReferenceNumber);
     }
 
+    public async Task<string?> FindSessionInvoiceAsync(string nip, string ksefToken, string sessionReferenceNumber, string invoiceHash,
+        CancellationToken ct = default) =>
+        await WithAccessTokenAsync(nip, ksefToken, async accessToken =>
+        {
+            string? continuation = null;
+            do
+            {
+                var page = await ksefClient.GetSessionInvoicesAsync(sessionReferenceNumber, accessToken, 100, continuation, ct);
+                if ((page.Invoices ?? []).FirstOrDefault(i => i.InvoiceHash == invoiceHash) is { } found) return found.ReferenceNumber;
+                continuation = page.ContinuationToken;
+            } while (!string.IsNullOrEmpty(continuation));
+            return (string?)null;
+        }, ct);
+
     public async Task<KsefInvoiceStatus> GetInvoiceStatusAsync(string nip, string ksefToken, string sessionReferenceNumber,
         string invoiceReferenceNumber, CancellationToken ct = default)
     {
-        var accessToken = await GetAccessTokenAsync(nip, ksefToken, ct);
-        var invoice = await ksefClient.GetSessionInvoiceAsync(sessionReferenceNumber, invoiceReferenceNumber, accessToken, ct);
+        var invoice = await WithAccessTokenAsync(nip, ksefToken,
+            accessToken => ksefClient.GetSessionInvoiceAsync(sessionReferenceNumber, invoiceReferenceNumber, accessToken, ct), ct);
 
         return new KsefInvoiceStatus(
             invoice.Status.Code,
@@ -190,25 +227,28 @@ public sealed class KsefGateway(
             invoice.AcquisitionDate);
     }
 
-    public async Task CloseSessionAsync(string nip, string ksefToken, string sessionReferenceNumber, CancellationToken ct = default)
-    {
-        var accessToken = await GetAccessTokenAsync(nip, ksefToken, ct);
-        await ksefClient.CloseOnlineSessionAsync(sessionReferenceNumber, accessToken, ct);
-    }
+    public Task CloseSessionAsync(string nip, string ksefToken, string sessionReferenceNumber, CancellationToken ct = default) =>
+        WithAccessTokenAsync(nip, ksefToken, async accessToken =>
+        {
+            await ksefClient.CloseOnlineSessionAsync(sessionReferenceNumber, accessToken, ct);
+            return true;
+        }, ct);
 
     public async Task<string?> GetUpoAsync(string nip, string ksefToken, string sessionReferenceNumber, string ksefNumber,
         CancellationToken ct = default)
     {
-        var accessToken = await GetAccessTokenAsync(nip, ksefToken, ct);
-        try
+        return await WithAccessTokenAsync(nip, ksefToken, async accessToken =>
         {
-            var upo = await ksefClient.GetSessionInvoiceUpoByKsefNumberAsync(sessionReferenceNumber, ksefNumber, accessToken, ct);
-            return string.IsNullOrWhiteSpace(upo) ? null : upo;
-        }
-        catch (KsefApiException ex) when ((int)ex.StatusCode is 404 or 400 or 409)
-        {
-            return null; // UPO jeszcze niewygenerowane - KSeF tworzy je po zamknięciu sesji
-        }
+            try
+            {
+                var upo = await ksefClient.GetSessionInvoiceUpoByKsefNumberAsync(sessionReferenceNumber, ksefNumber, accessToken, ct);
+                return string.IsNullOrWhiteSpace(upo) ? null : upo;
+            }
+            catch (KsefApiException ex) when ((int)ex.StatusCode is 404 or 400 or 409)
+            {
+                return null; // UPO jeszcze niewygenerowane - KSeF tworzy je po zamknięciu sesji
+            }
+        }, ct);
     }
 
     public Task<KsefMetadataPage> QueryReceivedInvoicesAsync(string nip, string ksefToken, DateTimeOffset from,
@@ -222,8 +262,7 @@ public sealed class KsefGateway(
     private async Task<KsefMetadataPage> QueryAsync(InvoiceSubjectType subject, string nip, string ksefToken, DateTimeOffset from,
         int pageOffset, int pageSize, CancellationToken ct)
     {
-        var accessToken = await GetAccessTokenAsync(nip, ksefToken, ct);
-        var page = await ksefClient.QueryInvoiceMetadataAsync(new InvoiceQueryFilters
+        var page = await WithAccessTokenAsync(nip, ksefToken, accessToken => ksefClient.QueryInvoiceMetadataAsync(new InvoiceQueryFilters
         {
             SubjectType = subject,
             DateRange = new DateRange
@@ -232,7 +271,7 @@ public sealed class KsefGateway(
                 From = from,
                 RestrictToPermanentStorageHwmDate = true
             }
-        }, accessToken, pageOffset, pageSize, SortOrder.Asc, ct);
+        }, accessToken, pageOffset, pageSize, SortOrder.Asc, ct), ct);
 
         var invoices = (page.Invoices ?? []).Select(i => new KsefInvoiceMetadata(
             i.KsefNumber,
@@ -253,8 +292,7 @@ public sealed class KsefGateway(
 
     public async Task<string> DownloadInvoiceAsync(string nip, string ksefToken, string ksefNumber, CancellationToken ct = default)
     {
-        var accessToken = await GetAccessTokenAsync(nip, ksefToken, ct);
-        return await ksefClient.GetInvoiceAsync(ksefNumber, accessToken, ct);
+        return await WithAccessTokenAsync(nip, ksefToken, accessToken => ksefClient.GetInvoiceAsync(ksefNumber, accessToken, ct), ct);
     }
 
     // ------------------------------------------------------------------ uwierzytelnianie
@@ -263,10 +301,44 @@ public sealed class KsefGateway(
     /// Token dostępu (JWT) dla pary NIP + token KSeF. Przechowywany w pamięci do chwili wygaśnięcia, żeby nie
     /// uwierzytelniać się przy każdym odpytaniu o status. Klucz bufora to skrót tokenu - sam token nie trafia do bufora.
     /// </summary>
+    /// <summary>Jak długo pamiętamy odrzucenie tokenu - kolejne operacje nie powtarzają kosztownego uwierzytelnienia (KSEF-12).</summary>
+    public static readonly TimeSpan RejectionMemory = TimeSpan.FromMinutes(10);
+
+    private static string TokenKey(string nip, string ksefToken) =>
+        nip + ":" + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ksefToken)));
+
+    /// <summary>
+    /// Operacja z tokenem dostępu. Gdy KSeF odpowie 401 (token dostępu unieważniony przed wyliczonym końcem ważności),
+    /// wpis bufora jest usuwany, a operacja ponawiana raz z nowym tokenem dostępu (KSEF-18).
+    /// </summary>
+    private async Task<T> WithAccessTokenAsync<T>(string nip, string ksefToken, Func<string, Task<T>> operation, CancellationToken ct)
+    {
+        var accessToken = await GetAccessTokenAsync(nip, ksefToken, ct);
+        try
+        {
+            return await operation(accessToken);
+        }
+        catch (KsefApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            cache.Remove("ksef-access:" + TokenKey(nip, ksefToken));
+            return await operation(await GetAccessTokenAsync(nip, ksefToken, ct));
+        }
+    }
+
+    /// <summary>
+    /// Ostateczne odrzucenie tokenu przy uwierzytelnianiu: wyłącznie 400/401/403. Limit żądań (429) i błędy serwera (5xx)
+    /// są przejściowe - ponowienie może się udać, a „odrzucenie tokenu” przerwałoby wysyłkę niepotrzebnie (KSEF-11).
+    /// </summary>
+    public static bool IsDefiniteAuthRejection(System.Net.HttpStatusCode status) =>
+        status is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden;
+
     private async Task<string> GetAccessTokenAsync(string nip, string ksefToken, CancellationToken ct, bool useCache = true)
     {
-        var key = "ksef-access:" + nip + ":" + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ksefToken)));
+        var tokenKey = TokenKey(nip, ksefToken);
+        var key = "ksef-access:" + tokenKey;
         if (useCache && cache.TryGetValue(key, out string? cached) && cached is not null) return cached;
+        if (useCache && cache.TryGetValue("ksef-rejected:" + tokenKey, out string? rejected) && rejected is not null)
+            throw new KsefAuthenticationException(rejected);
 
         await cryptography.WarmupAsync(ct);
 
@@ -276,23 +348,31 @@ public sealed class KsefGateway(
             result = await authCoordinator.AuthKsefTokenAsync(
                 AuthenticationTokenContextIdentifierType.Nip, nip, ksefToken, cryptography, cancellationToken: ct);
         }
-        catch (KsefApiException ex)
+        catch (KsefApiException ex) when (IsDefiniteAuthRejection(ex.StatusCode))
         {
-            throw new KsefAuthenticationException("KSeF odrzucił token (sprawdź, czy token jest aktywny i wystawiony dla tego NIP).", ex);
+            throw Rejected(tokenKey, "KSeF odrzucił token (sprawdź, czy token jest aktywny i wystawiony dla tego NIP).", ex);
         }
         catch (TimeoutException ex) when (AuthRejection(ex.Message) is { } reason)
         {
             // Klient MF zgłasza ostateczne odrzucenie (status 4xx, np. 450 - token wystawiony dla innego NIP) jako przekroczenie
             // czasu oczekiwania. To nie jest błąd sieci - ponawianie nic nie da, a faktura nie trafiła jeszcze do KSeF.
-            throw new KsefAuthenticationException($"KSeF odrzucił token: {reason} Wygeneruj lub wklej token dla NIP {nip} w ustawieniach firmy.", ex);
+            throw Rejected(tokenKey, $"KSeF odrzucił token: {reason} Wygeneruj lub wklej token dla NIP {nip} w ustawieniach firmy.", ex);
         }
 
         if (result.AccessToken?.Token is not { Length: > 0 } accessToken)
             throw new KsefAuthenticationException("KSeF nie wydał tokenu dostępu dla podanego tokenu KSeF.");
 
+        cache.Remove("ksef-rejected:" + tokenKey); // token działa (np. ponowna weryfikacja po poprawce po stronie KSeF)
         var lifetime = result.AccessToken.ValidUntil - DateTimeOffset.UtcNow - TimeSpan.FromMinutes(1);
         if (lifetime > TimeSpan.Zero) cache.Set(key, accessToken, lifetime);
         return accessToken;
+    }
+
+    /// <summary>Zapamiętuje odrzucenie tokenu na <see cref="RejectionMemory"/> (KSEF-12) i zwraca wyjątek do rzucenia.</summary>
+    private KsefAuthenticationException Rejected(string tokenKey, string message, Exception inner)
+    {
+        cache.Set("ksef-rejected:" + tokenKey, message, RejectionMemory);
+        return new KsefAuthenticationException(message, inner);
     }
 
     /// <summary>Opis odrzucenia z komunikatu klienta MF („Ostatni status: 450, Opis: …”), gdy status to 4xx; inaczej null.</summary>

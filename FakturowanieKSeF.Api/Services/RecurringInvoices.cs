@@ -48,42 +48,97 @@ public sealed class RecurringInvoices(
         var created = new Dictionary<Company, List<(RecurringInvoice Schedule, Invoice Invoice)>>();
         foreach (var schedule in due)
         {
-            if (schedule.EndDate is { } end && schedule.NextIssueDate > end)
+            try
             {
-                schedule.IsActive = false;
-                await db.SaveChangesAsync(ct);
-                continue;
+                if (await RunScheduleAsync(schedule, today, ct) is { } invoice && schedule.NotifyByEmail)
+                {
+                    if (!created.TryGetValue(schedule.Company, out var list)) created[schedule.Company] = list = [];
+                    list.Add((schedule, invoice));
+                }
             }
-
-            var (invoice, error) = await CreateDraftAsync(schedule, today, ct);
-            if (invoice is null)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Wzór usunięty lub niepoprawny - harmonogram wstrzymany, użytkownik widzi przyczynę
-                schedule.IsActive = false;
-                schedule.LastError = error;
-                await db.SaveChangesAsync(ct);
-                logger.LogWarning("Harmonogram faktury cyklicznej {Id} wstrzymany: {Error}", schedule.Id, error);
-                continue;
-            }
-
-            schedule.IssuedCount++;
-            schedule.LastIssuedOn = today;
-            schedule.LastInvoiceId = invoice.Id;
-            schedule.LastError = null;
-            do schedule.NextIssueDate = Next(schedule.NextIssueDate, schedule.IntervalMonths, schedule.DayOfMonth);
-            while (schedule.NextIssueDate <= today);
-            if (schedule.EndDate is { } last && schedule.NextIssueDate > last) schedule.IsActive = false;
-            await db.SaveChangesAsync(ct);
-
-            if (schedule.NotifyByEmail)
-            {
-                if (!created.TryGetValue(schedule.Company, out var list)) created[schedule.Company] = list = [];
-                list.Add((schedule, invoice));
+                // Błąd jednego harmonogramu nie zatrzymuje pozostałych (ISO-2): zmiany są odrzucane, a harmonogram
+                // spróbuje ponownie w kolejnym przebiegu - po 3 dniach błędów z rzędu zostaje wstrzymany (D57)
+                logger.LogError(ex, "Nie udało się utworzyć szkicu z harmonogramu {Id} firmy {CompanyId}", schedule.Id, schedule.CompanyId);
+                await DbErrors.DiscardChangesAsync(db, ct);
+                await RecordFailureAsync(schedule, today, ct);
             }
         }
 
         foreach (var (company, list) in created) await NotifyAsync(company, list, ct);
         return due.Count(s => s.LastIssuedOn == today && s.LastError is null);
+    }
+
+    /// <summary>Liczba dni z błędem z rzędu, po której harmonogram jest wstrzymywany.</summary>
+    public const int MaxFailedDays = 3;
+
+    private async Task RecordFailureAsync(RecurringInvoice schedule, DateOnly today, CancellationToken ct)
+    {
+        try
+        {
+            if (schedule.LastFailedOn != today)
+            {
+                schedule.FailedDays++;
+                schedule.LastFailedOn = today;
+            }
+            if (schedule.FailedDays >= MaxFailedDays)
+            {
+                schedule.IsActive = false;
+                schedule.LastError = $"Nie udało się utworzyć szkicu przez {MaxFailedDays} kolejne dni - harmonogram wstrzymany. "
+                                     + "Sprawdź fakturę-wzór i wznów harmonogram.";
+            }
+            else
+            {
+                schedule.LastError = "Nie udało się utworzyć szkicu - aplikacja spróbuje ponownie w kolejnym przebiegu.";
+            }
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Nie udało się zapisać błędu harmonogramu {Id}", schedule.Id);
+            await DbErrors.DiscardChangesAsync(db, ct);
+        }
+    }
+
+    /// <summary>Obsługa jednego harmonogramu; zwraca utworzony szkic (do powiadomienia) albo <c>null</c>.</summary>
+    private async Task<Invoice?> RunScheduleAsync(RecurringInvoice schedule, DateOnly today, CancellationToken ct)
+    {
+        if (schedule.EndDate is { } end && schedule.NextIssueDate > end)
+        {
+            schedule.IsActive = false;
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+
+        // Szkic i przesunięcie terminu harmonogramu w jednej transakcji: gdy zapis harmonogramu się nie uda, szkic też
+        // jest wycofywany - kolejny przebieg nie utworzy drugiego szkicu za ten sam okres (ISO-2). Ponowienia przy
+        // kolizji numeru działają dzięki punktom zapisu, które EF Core tworzy przed każdym zapisem w transakcji.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var (invoice, error) = await CreateDraftAsync(schedule, today, ct);
+        if (invoice is null)
+        {
+            // Wzór usunięty lub niepoprawny - harmonogram wstrzymany, użytkownik widzi przyczynę
+            schedule.IsActive = false;
+            schedule.LastError = error;
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            logger.LogWarning("Harmonogram faktury cyklicznej {Id} wstrzymany: {Error}", schedule.Id, error);
+            return null;
+        }
+
+        schedule.IssuedCount++;
+        schedule.LastIssuedOn = today;
+        schedule.LastInvoiceId = invoice.Id;
+        schedule.LastError = null;
+        schedule.FailedDays = 0;
+        schedule.LastFailedOn = null;
+        do schedule.NextIssueDate = Next(schedule.NextIssueDate, schedule.IntervalMonths, schedule.DayOfMonth);
+        while (schedule.NextIssueDate <= today);
+        if (schedule.EndDate is { } last && schedule.NextIssueDate > last) schedule.IsActive = false;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return invoice;
     }
 
     private async Task<(Invoice? Invoice, string? Error)> CreateDraftAsync(RecurringInvoice schedule, DateOnly today, CancellationToken ct)
