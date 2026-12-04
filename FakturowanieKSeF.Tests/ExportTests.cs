@@ -101,7 +101,7 @@ public class ExportApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             CompanyId = companyId, KsefNumber = $"1234563218-20261103-{Random.Shared.NextInt64(0, 0xFFFFFFFFFFFF):X12}-00",
             InvoiceNumber = "ZAK/7/2026", SellerNip = "1234563218", SellerName = sellerName, IssueDate = new DateOnly(2026, 11, 3),
             Currency = "PLN", TotalNet = 200m, TotalVat = 16m, TotalGross = 216m,
-            KsefAcceptedAt = new DateTime(2026, 11, 3, 10, 0, 0, DateTimeKind.Utc), Xml = xml, DownloadedAt = DateTime.UtcNow
+            KsefAcceptedAt = new DateTime(2026, 11, 3, 10, 0, 0, DateTimeKind.Utc), Xml = xml, DownloadedAt = TestClock.Start.UtcDateTime
         };
         db.ReceivedInvoices.Add(received);
         await db.SaveChangesAsync();

@@ -100,10 +100,10 @@ public class InvoicePdfTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var client = await factory.CreateClientWithCompanyAsync(nip);
         (await client.PostAsync("/api/company/ksef/test-token", null)).EnsureSuccessStatusCode();
         var meta = new KsefInvoiceMetadata($"1234563218-20261030-ABCDEF{nip[..4]}-12", "FV/99/10/2026", new DateOnly(2026, 10, 30),
-            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(-1), "1234563218", "Hurtownia Dostawca sp. z o.o.", 115m, 19.25m, 134.25m, "PLN",
+            factory.Time.GetUtcNow(), factory.Time.GetUtcNow().AddMinutes(-1), "1234563218", "Hurtownia Dostawca sp. z o.o.", 115m, 19.25m, 134.25m, "PLN",
             Convert.ToBase64String(new byte[32]));
         lock (factory.Ksef.Received) factory.Ksef.Received[nip] = [(meta, ReceivedInvoicesTests.ForeignInvoiceXml("1234563218", nip, "FV/99/10/2026", 2))];
-        factory.Ksef.Hwm = DateTimeOffset.UtcNow;
+        factory.Ksef.Hwm = factory.Time.GetUtcNow();
         (await client.PostAsync("/api/received-invoices/sync", null)).EnsureSuccessStatusCode();
         var id = (await client.GetFromJsonAsync<PagedResult<ReceivedInvoiceListItemDto>>("/api/received-invoices"))!.Items.Single().Id;
 

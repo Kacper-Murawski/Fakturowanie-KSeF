@@ -158,7 +158,15 @@ public sealed class EmailOutbox(
                     message.Status = EmailStatus.Failed;
             }
             message.Attempts++;
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex)
+            {
+                logger.LogError(ex, "Nie udało się zapisać stanu wiadomości {Id}", message.Id);
+                await DbErrors.DiscardChangesAsync(db, ct); // pozostałe wiadomości przebiegu są obsługiwane dalej
+            }
         }
         return batch.Count;
     }

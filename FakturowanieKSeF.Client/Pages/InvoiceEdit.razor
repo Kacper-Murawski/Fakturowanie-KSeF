@@ -523,10 +523,21 @@ else
         }
 
         corrected = original;
-        before = original.Items;
-        if (original.Corrections?.LastOrDefault(c => c.Status == InvoiceStatus.Accepted) is { } last
-            && (await Api.GetAsync<InvoiceDto>($"api/invoices/{last.Id}")).Value is { } lastCorrection)
-            before = lastCorrection.Items;
+        // Stan przed korektą liczy serwer: po ostatniej korekcie PRZYJĘTEJ przez KSeF, z kwotami zapisanymi (FAK-1, FAK-2)
+        var state = await Api.GetAsync<CorrectionStateDto>($"api/invoices/{correctedId}/correction-state");
+        if (state.Value is not { } current)
+        {
+            problem = state.Problem;
+            model = null;
+            return;
+        }
+        if (current.NotCorrectable is { } reason)
+        {
+            problem = new ApiProblem { Status = 409, Title = reason };
+            model = null;
+            return;
+        }
+        before = current.Items;
 
         model!.CorrectedInvoiceId = original.Id;
         model.CorrectionType = CorrectionType.CorrectionDate;
@@ -646,7 +657,8 @@ else
         var after = model!.Items.Select(i => new LineInput(i.Quantity, i.UnitNetPrice, i.VatRate)).ToList();
         totals = InvoiceCalculator.Calculate(after);
         correctionTotals = IsCorrection
-            ? InvoiceCalculator.CalculateCorrection(before.Select(b => new LineInput(b.Quantity, b.UnitNetPrice, b.VatRate)), after)
+            ? InvoiceCalculator.CalculateCorrection(InvoiceCalculator.FromStored(
+                before.Select(b => new InvoiceCalculator.StoredLine(b.VatRate, b.NetAmount, b.VatAmount, b.GrossAmount))), after)
             : null;
     }
 

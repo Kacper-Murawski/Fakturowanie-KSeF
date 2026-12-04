@@ -54,33 +54,49 @@ public sealed class PaymentReminders(AppDbContext db, EmailOutbox outbox, TimePr
         var companies = await db.Companies.Where(c => c.AutoRemindersEnabled).ToListAsync(ct);
         foreach (var company in companies)
         {
-            var lastDue = today.AddDays(-company.ReminderDaysAfterDue);
-            var invoices = await db.Invoices
-                .Include(i => i.Payments).Include(i => i.Corrections)
-                .Where(i => i.CompanyId == company.Id && i.Kind == InvoiceKind.Vat && i.Status == InvoiceStatus.Accepted
-                            && i.DueDate != null && i.DueDate <= lastDue)
-                .AsSplitQuery()
-                .ToListAsync(ct);
-
-            foreach (var invoice in invoices.Where(i => Remaining(i) > 0))
+            try
             {
-                var history = await db.EmailMessages
-                    .Where(m => m.InvoiceId == invoice.Id && m.Kind == EmailKind.PaymentReminder)
-                    .Select(m => m.CreatedAt).ToListAsync(ct);
-                if (history.Count >= MaxReminders || history.Any(c => c > repeatAfter)) continue;
-                if (await RecipientAsync(invoice, ct) is not { } to) continue;
+                queued += await RunForCompanyAsync(company, today, repeatAfter, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Błąd jednej firmy nie zatrzymuje przypomnień pozostałych (ISO-2)
+                logger.LogError(ex, "Automatyczne przypomnienia firmy {CompanyId} nie powiodły się", company.Id);
+                await DbErrors.DiscardChangesAsync(db, ct);
+            }
+        }
+        return queued;
+    }
 
-                try
-                {
-                    await EnqueueAsync(invoice, company, to, null, ct);
-                    await db.SaveChangesAsync(ct);
-                    queued++;
-                }
-                catch (EmailLimitException)
-                {
-                    logger.LogWarning("Firma {CompanyId}: dzienny limit wiadomości - pozostałe przypomnienia jutro", company.Id);
-                    break;
-                }
+    private async Task<int> RunForCompanyAsync(Company company, DateOnly today, DateTime repeatAfter, CancellationToken ct)
+    {
+        var queued = 0;
+        var lastDue = today.AddDays(-company.ReminderDaysAfterDue);
+        var invoices = await db.Invoices
+            .Include(i => i.Payments).Include(i => i.Corrections)
+            .Where(i => i.CompanyId == company.Id && i.Kind == InvoiceKind.Vat && i.Status == InvoiceStatus.Accepted
+                        && i.DueDate != null && i.DueDate <= lastDue)
+            .AsSplitQuery()
+            .ToListAsync(ct);
+
+        foreach (var invoice in invoices.Where(i => Remaining(i) > 0))
+        {
+            var history = await db.EmailMessages
+                .Where(m => m.InvoiceId == invoice.Id && m.Kind == EmailKind.PaymentReminder)
+                .Select(m => m.CreatedAt).ToListAsync(ct);
+            if (history.Count >= MaxReminders || history.Any(c => c > repeatAfter)) continue;
+            if (await RecipientAsync(invoice, ct) is not { } to) continue;
+
+            try
+            {
+                await EnqueueAsync(invoice, company, to, null, ct);
+                await db.SaveChangesAsync(ct);
+                queued++;
+            }
+            catch (EmailLimitException)
+            {
+                logger.LogWarning("Firma {CompanyId}: dzienny limit wiadomości - pozostałe przypomnienia jutro", company.Id);
+                break;
             }
         }
         return queued;

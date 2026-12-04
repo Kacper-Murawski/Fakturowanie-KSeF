@@ -87,9 +87,60 @@ public static class InvoiceCalculator
     /// Korekta metodą „przed i po”: kwoty obu stanów liczone są tak samo jak na fakturze (podatek od sumy netto
     /// w stawce), a różnica per stawka to po - przed. Stawki występujące tylko w jednym ze stanów też są wykazywane.
     /// </summary>
-    public static CorrectionTotals CalculateCorrection(IEnumerable<LineInput> before, IEnumerable<LineInput> after)
+    public static CorrectionTotals CalculateCorrection(IEnumerable<LineInput> before, IEnumerable<LineInput> after) =>
+        CalculateCorrection(Calculate(before), after);
+
+    /// <summary>Pozycja z kwotami zapisanymi na fakturze (np. stan przed korektą, P_11 z dokumentu).</summary>
+    public readonly record struct StoredLine(VatRate VatRate, decimal NetAmount, decimal VatAmount, decimal GrossAmount);
+
+    /// <summary>
+    /// Kwoty stanu z wartości ZAPISANYCH na fakturze, a nie przeliczanych z ilości i ceny (FAK-1): netto pozycji tak jak
+    /// na dokumencie (np. po rabacie P_10), podatek od sumy netto w stawce. Dla faktur wystawionych w aplikacji wynik jest
+    /// identyczny z <see cref="Calculate"/>.
+    /// </summary>
+    public static InvoiceTotals FromStored(IEnumerable<StoredLine> lines)
     {
-        var b = Calculate(before);
+        var input = lines.ToList();
+        var results = input.Select(l => new LineResult(l.NetAmount, l.VatAmount, l.GrossAmount)).ToList();
+        var byRate = input
+            .GroupBy(x => x.VatRate)
+            .OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                var net = g.Sum(x => x.NetAmount);
+                var vat = RoundMoney(net * g.Key.GetPercentage());
+                return new VatRateSummary(g.Key, net, vat, net + vat);
+            })
+            .ToList();
+        var totalNet = byRate.Sum(x => x.Net);
+        var totalVat = byRate.Sum(x => x.Vat);
+        return new InvoiceTotals(results, byRate, totalNet, totalVat, totalNet + totalVat);
+    }
+
+    /// <summary>
+    /// Podatek w PLN korekty walutowej (P_14_xW) jako różnica stanów: round(VAT po × kurs) - round(VAT przed × kurs).
+    /// Przeliczanie samej różnicy dawało po serii korekt do zera resztę 0,01 zł (FAK-5).
+    /// </summary>
+    public static IReadOnlyList<VatRateSummary> CorrectionVatInPln(CorrectionTotals correction, decimal exchangeRate)
+    {
+        var before = VatInPln(correction.Before.ByVatRate, exchangeRate);
+        var after = VatInPln(correction.After.ByVatRate, exchangeRate);
+        return correction.Difference.Where(d => d.VatRate.HasVatAmount())
+            .Select(d =>
+            {
+                var b = before.FirstOrDefault(x => x.VatRate == d.VatRate);
+                var a = after.FirstOrDefault(x => x.VatRate == d.VatRate);
+                var vat = (a?.Vat ?? 0) - (b?.Vat ?? 0);
+                var net = (a?.Net ?? 0) - (b?.Net ?? 0);
+                return new VatRateSummary(d.VatRate, net, vat, net + vat);
+            })
+            .ToList();
+    }
+
+    /// <summary>Korekta, w której stan przed korektą jest już policzony (z kwot zapisanych - <see cref="FromStored"/>).</summary>
+    public static CorrectionTotals CalculateCorrection(InvoiceTotals before, IEnumerable<LineInput> after)
+    {
+        var b = before;
         var a = Calculate(after);
 
         var difference = b.ByVatRate.Select(s => s.VatRate).Union(a.ByVatRate.Select(s => s.VatRate))

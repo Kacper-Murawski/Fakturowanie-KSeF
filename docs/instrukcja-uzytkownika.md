@@ -135,6 +135,9 @@ datę pierwszego wystawienia i opcjonalnie datę końcową. W wyznaczonym dniu a
 faktury: z aktualnymi danymi kontrahenta, nowym numerem, dzisiejszą datą wystawienia i terminem płatności z tym samym
 odstępem. Szkic nie jest wysyłany do KSeF automatycznie - sprawdź go (np. cenę) i wyślij. Harmonogramy znajdziesz
 w menu **Faktury cykliczne**; możesz je wstrzymać, zmienić lub usunąć (faktury już utworzone pozostają).
+Jeśli szkicu nie uda się utworzyć z przyczyny technicznej, przy harmonogramie pojawi się opis błędu, a aplikacja
+spróbuje ponownie; po 3 kolejnych dniach błędów harmonogram zostanie wstrzymany - wznów go po sprawdzeniu faktury-wzoru.
+Gdy usuniesz fakturę-wzór, harmonogram jest wstrzymywany od razu.
 
 ![Harmonogram faktury cyklicznej](zrzuty/28-faktura-cykliczna.png)
 
@@ -150,11 +153,20 @@ w nagłówku obok statusu faktury. Na telefonie prawa kolumna przesuwa się pod 
 W podglądzie szkicu wybierz **Wyślij do KSeF** i potwierdź. Faktura otrzyma status „Wysłana do KSeF”,
 a strona będzie odświeżać się automatycznie.
 
+**Wymaga wyjaśnienia.** Jeśli faktura trafiła do KSeF, ale przez 24 godziny nie dostała statusu końcowego (albo nie
+da się go sprawdzić, np. po usunięciu tokenu), zobaczysz komunikat „Wymaga wyjaśnienia”. Faktura mogła już trafić do
+KSeF, dlatego aplikacja nie oznacza jej jako odrzuconej i nie pozwala wysłać jej ponownie (ryzyko duplikatu). Wybierz
+**Sprawdź ponownie w KSeF** albo sprawdź fakturę w Aplikacji Podatnika KSeF. Tokenu KSeF nie można usunąć, dopóki
+firma ma faktury w trakcie wysyłki.
+
+![Faktura wymagająca wyjaśnienia](zrzuty/39-wymaga-wyjasnienia.png)
+
 ![Faktura w trakcie wysyłki](zrzuty/08-faktura-wysylana.png)
 
 Po kilku sekundach KSeF nada fakturze **numer KSeF**, a status zmieni się na „Przyjęta w KSeF”. Od tej chwili
 faktura jest dokumentem ostatecznym i nie można jej zmienić. Dostępne są przyciski:
-- **Pobierz UPO**: urzędowe poświadczenie odbioru faktury przez KSeF,
+- **Pobierz UPO**: urzędowe poświadczenie odbioru faktury przez KSeF (jeśli KSeF nie udostępni go w ciągu 7 dni,
+  pojawi się przycisk **Pobierz UPO z KSeF**),
 - **Pobierz PDF**: wydruk faktury z kodem QR weryfikacji,
 - **Pobierz XML (FA(3))**: faktura w postaci przesłanej do KSeF.
 
@@ -168,7 +180,10 @@ cenę, ilość lub stawkę, dodaj albo usuń pozycje (usunięcie wszystkich ozna
 korekty. Na bieżąco widać różnicę. Korekta dostaje numer z serii `KOR/…` i wysyłasz ją do KSeF jak zwykłą
 fakturę. Na fakturze korygowanej pojawia się lista korekt, a kwota do zapłaty w rozliczeniu uwzględnia korekty
 (po obniżce kwoty już opłaconej faktury aplikacja pokaże nadpłatę do zwrotu). Kolejną korektę tej samej faktury
-wystawisz po przyjęciu poprzedniej przez KSeF.
+wystawisz po przyjęciu poprzedniej przez KSeF. Stan przed korektą to stan po ostatniej korekcie przyjętej przez KSeF,
+z kwotami takimi jak na dokumencie (np. po rabacie). Faktury wystawionej w innym programie nie da się skorygować
+w aplikacji, jeśli jej kwot nie można odtworzyć z pozycji (np. ceny brutto, inna metoda liczenia VAT, wcześniejsza
+korekta metodą różnicową) - wtedy wystaw korektę w programie, w którym wystawiono fakturę.
 
 ![Formularz korekty](zrzuty/19-korekta-formularz.png)
 

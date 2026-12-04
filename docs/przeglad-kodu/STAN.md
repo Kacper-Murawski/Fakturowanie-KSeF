@@ -32,3 +32,10 @@ Kolejność: najpierw 02, 03, 04; potem 01, 05, 06, 07; na końcu 99.
 | SEC-6 - kurs NBP dla dowolnej daty | zakres 02.01.2002 … jutro, buforowanie braku kursu, limit pamięci podręcznej | #45 | D54 |
 | SEC-7 - token KSeF bez limitu | 5 prób na firmę na 10 minut | #45 | D54 |
 | SEC-8 - surowe komunikaty błędów | ogólne opisy dla użytkownika, szczegóły w logu | #45 | D54 |
+| TST-1, TST-2 - testy z datami na sztywno, zegar systemowy | zatrzymany zegar aplikacji w testach | #46 `fix/testy-zegar-i-stale-daty` | D55 |
+| ISO-1 (krytyczne) - globalny numer KSeF | numer KSeF unikalny w obrębie firmy | #47 `fix/numer-ksef-unikalny-w-firmie` | D56 |
+| ISO-2, KSEF-6, PERF-8 - błąd jednej firmy zatrzymuje usługi w tle | izolacja błędów na firmę/harmonogram/wysyłkę, harmonogram wstrzymywany po 3 dniach błędów | #48 `fix/izolacja-bledow-uslug-w-tle` | D57 |
+| KSEF-1 (krytyczne), KSEF-3, 4, 5, 11, 12, 15, 18 - wysyłka do KSeF | sesja zapisana przed wysłaniem, wyszukanie po skrócie, odstępy ponowień, „wymaga wyjaśnienia”, UPO 7 dni | #49 `fix/wysylka-ksef-odpornosc` | D58 |
+| KSEF-2 - wiele instancji | odrzucone: jedna instancja (świadome ograniczenie) | #49 | D58 |
+| FAK-1 (krytyczne), FAK-2, FAK-5, ISO-6, PERF-12 - korekty | stan przed z kwot zapisanych, kolejność wg przyjęcia, P_14_xW jako różnica stanów, blokada korekty nieodtwarzalnych dokumentów | #50 `fix/korekty-stan-przed-korekta` | D59 |
+

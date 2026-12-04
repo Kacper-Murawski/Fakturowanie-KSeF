@@ -69,6 +69,12 @@ w obu stanach bez zmiany kwot daje różnicę `0.00`. Element `Platnosc` jest wy
 (różnica dodatnia). Faktura korygowana jest wskazywana numerem KSeF (`NrKSeF=1`). Korekta wygenerowana przez
 aplikację została przyjęta przez testowy KSeF (test `KsefLiveTests.FakturaKorygujaca_JestPrzyjmowanaPrzezTestowyKsef`).
 
+Wiersze stanu przed korektą mają kwoty **zapisane** (`P_11` z faktury korygowanej lub poprzedniej korekty), a nie
+przeliczane z ilości i ceny - np. netto po rabacie `P_10` z faktury wystawionej w innym programie. Różnica per stawka
+to „po - przed”, gdzie stan przed to suma zapisanych netto w stawce i podatek od tej sumy (D59). Na korekcie walutowej
+podatek w PLN (`P_14_xW`) to różnica stanów przeliczonych osobno (`round(VAT po × kurs) - round(VAT przed × kurs)`),
+więc korekty do zera sumują się w PLN dokładnie do zera.
+
 ## Formatowanie i wymagania techniczne
 
 - Kodowanie **UTF-8 bez znacznika BOM**, deklaracja XML na początku, brak innych instrukcji przetwarzania

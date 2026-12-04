@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using FakturowanieKSeF.Api.Data;
+using FakturowanieKSeF.Api.Infrastructure;
 using FakturowanieKSeF.Contracts.Calculation;
 using FakturowanieKSeF.Contracts.Dtos;
 using FakturowanieKSeF.Ksef;
@@ -42,19 +43,22 @@ public sealed partial class IssuedInvoiceImport(
         if (company.KsefTokenEncrypted is null)
             throw new KsefAuthenticationException("Firma nie ma skonfigurowanego tokenu KSeF.");
 
-        var token = tokenProtector.Unprotect(company.KsefTokenEncrypted);
         var now = time.GetUtcNow();
         var from = company.IssuedInvoicesSyncedUntil is { } synced
             ? new DateTimeOffset(DateTime.SpecifyKind(synced, DateTimeKind.Utc))
             : now.AddDays(-InitialDays);
 
+        // Chwila synchronizacji zapisana od razu - po błędzie firma nie jest odpytywana przy każdym przebiegu (KSEF-6)
         company.IssuedInvoicesLastSyncAt = now.UtcDateTime;
+        await db.SaveChangesAsync(ct);
         DateTimeOffset? checkpoint = null;
         int downloaded = 0, skipped = 0;
         var complete = false;
 
         try
         {
+            // Odszyfrowanie w bloku try: nieczytelny token to błąd tej firmy zapisany przy niej
+            var token = tokenProtector.Unprotect(company.KsefTokenEncrypted);
             for (var pageNo = 0; pageNo < MaxPagesPerSync; pageNo++)
             {
                 var page = await gateway.QueryIssuedInvoicesAsync(company.Nip, token, from, pageNo, PageSize, ct);
@@ -64,6 +68,7 @@ public sealed partial class IssuedInvoiceImport(
 
                 foreach (var meta in page.Invoices)
                 {
+                    await CompleteSentInvoiceAsync(company.Id, meta, ct);
                     if (!await KnownAsync(company.Id, meta, ct))
                     {
                         if (downloaded + skipped >= MaxDownloadsPerSync)
@@ -76,8 +81,21 @@ public sealed partial class IssuedInvoiceImport(
                         if (await ToInvoiceAsync(company, meta, xml, ct) is { } invoice)
                         {
                             db.Invoices.Add(invoice);
-                            await db.SaveChangesAsync(ct); // każda faktura zapisana trwale - przerwanie niczego nie gubi
-                            downloaded++;
+                            try
+                            {
+                                await db.SaveChangesAsync(ct); // każda faktura zapisana trwale - przerwanie niczego nie gubi
+                                downloaded++;
+                            }
+                            catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
+                            {
+                                // Ta faktura jest już w firmie (równoległa synchronizacja albo wysyłka zapisała numer KSeF)
+                                DbErrors.Detach(db, invoice);
+                            }
+                            catch (DbUpdateException)
+                            {
+                                DbErrors.Detach(db, invoice);
+                                throw;
+                            }
                         }
                         else
                         {
@@ -110,6 +128,45 @@ public sealed partial class IssuedInvoiceImport(
 
         await db.SaveChangesAsync(ct);
         return new SyncResultDto(downloaded, complete, skipped);
+    }
+
+    /// <summary>
+    /// Faktura wysłana przez aplikację (ten sam skrót dokumentu), której numer KSeF nie jest jeszcze znany - np. odpowiedź
+    /// na wysyłkę nie dotarła albo KSeF zgłosił duplikat (KSEF-1, D58). Uzupełnia numer KSeF i stan „przyjęta” zamiast
+    /// pomijać dokument - inaczej faktura obecna w KSeF zostałaby w aplikacji na zawsze „w trakcie” lub „do wyjaśnienia”.
+    /// </summary>
+    private async Task CompleteSentInvoiceAsync(int companyId, KsefInvoiceMetadata meta, CancellationToken ct)
+    {
+        if (meta.InvoiceHash is not { } hash) return;
+        var submission = await db.KsefSubmissions.Include(s => s.Invoice)
+            .Where(s => s.Invoice.CompanyId == companyId && s.InvoiceHash == hash && s.Invoice.KsefNumber == null
+                        && s.Invoice.Status != Contracts.InvoiceStatus.Rejected)
+            .OrderByDescending(s => s.Id)
+            .FirstOrDefaultAsync(ct);
+        if (submission is null) return;
+
+        var now = time.GetUtcNow().UtcDateTime;
+        var accepted = meta.AcquisitionDate.UtcDateTime;
+        submission.KsefNumber = meta.KsefNumber;
+        submission.KsefAssignedAt = accepted;
+        submission.CompletedAt ??= now;
+        submission.StatusCode = 200;
+        submission.StatusDescription = "Faktura przyjęta przez KSeF - numer KSeF uzupełniony na podstawie faktur wystawionych pobranych z KSeF.";
+        submission.NeedsAttentionSince = null;
+        submission.NextAttemptAt = submission.SessionReferenceNumber is null || submission.UpoXml is not null ? null : now; // UPO z sesji aplikacji
+        submission.Invoice.Status = Contracts.InvoiceStatus.Accepted;
+        submission.Invoice.KsefNumber = meta.KsefNumber;
+        submission.Invoice.KsefAcceptedAt = accepted;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Faktura {InvoiceId}: numer KSeF {KsefNumber} uzupełniony z importu", submission.InvoiceId, meta.KsefNumber);
+        }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex, "Nie udało się uzupełnić numeru KSeF faktury {InvoiceId}", submission.InvoiceId);
+            await DbErrors.DiscardChangesAsync(db, ct);
+        }
     }
 
     /// <summary>

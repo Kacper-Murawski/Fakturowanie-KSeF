@@ -1303,3 +1303,127 @@ albo decyzja razem z poprawką FAK-3; limit tokenu 1/min lub 10/godz.; komunikat
 jednym użytkownikiem, nie utrudniając normalnej pracy. Szczegóły infrastruktury są potrzebne administratorowi (log),
 a nie użytkownikowi - ich ujawnienie ułatwia rozpoznanie środowiska.
 
+## D55. Zatrzymany zegar aplikacji w testach (TST-1, TST-2)
+
+**Kontekst:** dane testowe mają stałe daty z listopada 2026, a serwer w testach używał prawdziwego zegara. Upływ czasu
+psuł testy bez żadnej zmiany kodu: od 16.11.2026 faktura „w terminie” (termin 15.11) stała się przeterminowana, a od
+29.11.2026 faktury w atrapie KSeF (30.10) wypadły z okna pierwszej synchronizacji (30 dni) - CI czerwone w okresie
+oddawania pracy. Testy liczyły też „dziś” inaczej niż serwer (dzień UTC zamiast polskiego).
+
+**Decyzja (wybór autora):** w testach API aplikacja dostaje zegar testowy (`TestClock`, `TimeProvider`) zatrzymany na
+10.11.2026 12:00 czasu polskiego. Daty w danych testowych zostają (są zgodne ze zrzutami w pracy). Z tego samego zegara
+korzystają znaczniki `CreatedAt`/`UpdatedAt` w bazie (`AppDbContext` przyjmuje `TimeProvider`) i atrapa KSeF; testy
+liczą „dziś” z `factory.Time.Today`, a upływ czasu symulują `Advance`. Testy E2E i ciasteczek sesji zostają przy
+prawdziwym zegarze, bo przeglądarka i klient HTTP oceniają daty według prawdziwego czasu. Przy okazji
+`GET /api/invoices/next-number` liczy domyślną datę według czasu polskiego z `TimeProvider` (wcześniej `DateTime.Today` serwera).
+
+**Alternatywy:** daty w danych testowych liczone względem dnia uruchomienia (zrzuty i opisy z datami zmieniałyby się);
+pakiet `Microsoft.Extensions.TimeProvider.Testing` (dodatkowa zależność - własna klasa ma kilkanaście linii).
+
+**Uzasadnienie:** testy są powtarzalne niezależnie od daty uruchomienia, a reguły zależne od czasu (terminy płatności,
+okna synchronizacji, przypomnienia) można sprawdzać przesuwając zegar zamiast zmieniać dane w bazie.
+
+## D56. Ten sam NIP w kilku firmach, numer KSeF unikalny w obrębie firmy (ISO-1)
+
+**Kontekst:** przegląd kodu (ISO-1, krytyczne) wykazał, że numer KSeF faktury był unikalny w całej tabeli faktur,
+a NIP firmy nie. Gdy firma B o tym samym NIP zaimportowała z KSeF fakturę firmy A, zanim A zapisała jej numer KSeF,
+zapis A naruszał indeks i zatrzymywał przetwarzanie wysyłek do KSeF wszystkich firm; import drugiej firmy o tym samym
+NIP był trwale blokowany (409).
+
+**Decyzja (wybór autora):** kilka firm w aplikacji może mieć ten sam NIP (np. właściciel i biuro rachunkowe na osobnych
+kontach; w testowym KSeF token dla NIP może wygenerować każdy). Numer KSeF jest unikalny w obrębie firmy - indeks
+`(CompanyId, KsefNumber)` zamiast globalnego. Każda firma importuje te same faktury niezależnie.
+
+**Alternatywy:** unikalny NIP firmy w całej aplikacji (drugie konto dostaje komunikat i prosi właściciela o zaproszenie,
+D46) - wymagałby sprawdzenia istniejących danych i blokowałby osobne konta tej samej firmy.
+
+**Uzasadnienie:** dane jednej firmy (także numery KSeF) nie mogą wpływać na działanie innej - indeks w obrębie firmy
+zamyka tę ścieżkę bez ograniczania modelu kont. Izolację błędów zapisu w usługach w tle (żeby żaden pojedynczy błąd
+nie zatrzymywał kolejki) dodaje osobna poprawka (ISO-2, KSEF-6).
+
+## D57. Izolacja błędów w usługach w tle (ISO-2, KSEF-6)
+
+**Kontekst:** przegląd kodu wykazał, że usługi w tle obsługiwały wszystkie firmy w jednej pętli i jednym kontekście bazy:
+wyjątek przy jednej firmie przerywał przebieg, a ponieważ „trujący” rekord się nie zmieniał, każdy kolejny przebieg kończył
+się w tym samym miejscu. Potwierdzono to dla faktur cyklicznych (ręczny numer `FV/2147483647/…` przepełniał licznik
+numeracji i blokował harmonogramy wszystkich firm o wyższym identyfikatorze). Po nieudanym zapisie faktury w synchronizacji
+encja zostawała w kontekście, więc końcowy zapis stanu też się nie udawał, a firma była odpytywana w KSeF co minutę.
+
+**Decyzja:**
+- Każda usługa w tle obsługuje jednostkę pracy (firmę, harmonogram, wysyłkę, wiadomość) z własną obsługą błędów;
+  po błędzie niezapisane zmiany są odrzucane (`DbErrors.DiscardChangesAsync`), a synchronizacja KSeF otwiera osobny
+  zakres DI na firmę.
+- Synchronizacje zapisują chwilę synchronizacji na początku; nieczytelny token to błąd zapisany przy firmie; naruszenie
+  unikalności przy zapisie faktury = faktura już pobrana (równoległa synchronizacja).
+- Faktury cykliczne (wybór autora): nieoczekiwany błąd jest opisywany przy harmonogramie, harmonogram próbuje ponownie
+  w kolejnym przebiegu, a po 3 kolejnych dniach błędów zostaje wstrzymany (pola `FailedDays`, `LastFailedOn`); szkic
+  i przesunięcie terminu w jednej transakcji - błąd po utworzeniu szkicu nie zostawia duplikatu.
+- Numeracja automatyczna pomija ręczne numery z liczbą ≥ 999 999 999 (wcześniej przepełnienie `int`).
+
+**Alternatywy:** wstrzymanie harmonogramu przy pierwszym błędzie; ponawianie bez końca; `try/catch` wokół całego
+przebiegu (bez izolacji - jeden błąd nadal blokuje pozostałe jednostki).
+
+**Uzasadnienie:** w aplikacji wielu użytkowników błąd danych jednej firmy nie może wpływać na inne (izolacja jak w D15,
+ale dla dostępności). Chwilowe awarie nie wymagają działania użytkownika, a trwałe kończą się czytelnym stanem.
+
+## D58. Odporność wysyłki do KSeF: brak duplikatów, odstępy ponowień, „wymaga wyjaśnienia”
+
+**Kontekst:** przegląd kodu (KSEF-1, krytyczne, oraz KSEF-3, 4, 5, 11, 12, 15, 18) wykazał, że: faktura przyjęta przez
+KSeF, której odpowiedź nie dotarła, była wysyłana ponownie (KSeF odpowiadał 440 „Duplikat”, a aplikacja oznaczała ją
+jako odrzuconą); ponowienia szły co 3 s, więc po ok. 30 s niedostępności KSeF niewysłana faktura dostawała `Rejected`,
+a status i UPO były odpytywane co 3 s nawet przez 7 dni; 50 czekających wysyłek blokowało nowe; po przyjęciu do
+przetwarzania trwały błąd zostawiał fakturę „w trakcie” bez wyjścia; 429/5xx przy uwierzytelnianiu były traktowane jak
+odrzucenie tokenu; kod 200 bez numeru KSeF dawał `Rejected`.
+
+**Decyzja (warianty wybrał autor):**
+- Numer sesji jest zapisywany przed wysłaniem dokumentu; po utracie odpowiedzi aplikacja szuka faktury w sesji po
+  skrócie SHA-256 i wysyła ją ponownie tylko wtedy, gdy jej tam nie ma. Status 440 nie jest odrzuceniem - numer KSeF
+  uzupełnia import faktur wystawionych (dopasowanie wysłanej faktury po skrócie dokumentu).
+- Każda wysyłka ma czas kolejnego kroku (`NextAttemptAt`): ponowienia po błędzie 10 s → 30 s → 1, 2, 5, 10, 30 min →
+  co godzinę (429 - nie wcześniej niż za minutę); odpytywanie „w toku” z odstępem rosnącym z czasem oczekiwania
+  (5 s … 1 h). Faktura **niewysłana** dostaje `Rejected` dopiero po 24 h nieudanych prób; **wysłana** - nigdy (D25).
+- „Wymaga wyjaśnienia” (pole wysyłki `NeedsAttentionSince`, faktura nadal `Pending` - bez edycji i ponownej wysyłki):
+  po 24 h bez statusu końcowego, przy braku lub odrzuceniu tokenu dla faktury, która mogła trafić do KSeF, przy
+  duplikacie. Na fakturze opis i przycisk „Sprawdź ponownie w KSeF” (`POST /api/invoices/{id}/ksef-check`, nie częściej
+  niż co 30 s).
+- UPO: próby z rosnącym odstępem (1 min … 1 h) przez 7 dni, potem tylko przycisk „Pobierz UPO z KSeF”; oczekujące UPO
+  nie blokują kolejki.
+- Usunięcie tokenu KSeF przy wysyłkach w toku - 409 (zamiana tokenu dozwolona).
+- Uwierzytelnianie: odrzucenie tokenu tylko dla 400/401/403, zapamiętywane na 10 min; po 401 z operacji token dostępu
+  jest odświeżany i operacja ponawiana raz; 200 bez numeru KSeF = „w toku”.
+- Aplikacja działa jako **jedna instancja** (także przy aktualizacji: zatrzymanie starej wersji, potem start nowej) -
+  bez blokad między instancjami (P2, KSEF-2 odrzucone jako świadome ograniczenie).
+
+**Alternatywy:** sam ostrzegawczy komunikat po 24 h zamiast stanu „wymaga wyjaśnienia”; krótsze odstępy (do 15 min)
+i odrzucenie po 2 h; UPO tylko ręcznie po godzinie; dopuszczenie usunięcia tokenu; blokady `FOR UPDATE SKIP LOCKED`
+dla wielu instancji; dwa osobne kroki usługi (otwarcie sesji, wysłanie) z przechowywaniem klucza sesji - odrzucone,
+bo klucz AES sesji musiałby być zapisywany w bazie.
+
+**Uzasadnienie:** dokument podatkowy w KSeF nie może zostać zduplikowany ani fałszywie oznaczony jako odrzucony;
+zapis sesji przed wysłaniem i wyszukanie po skrócie rozstrzygają niepewność bez ponownej wysyłki. Odstępy chronią
+limity API KSeF i nie przerywają wysyłki przy chwilowej awarii, a jawny stan „wymaga wyjaśnienia” zastępuje
+bezterminowe „w trakcie”.
+
+## D59. Stan przed korektą z kwot zapisanych; korekty faktur spoza aplikacji; podatek w PLN korekt
+
+**Kontekst:** przegląd kodu wykazał, że: stan „przed korektą” był przeliczany z ilości × ceny, więc korekta faktury
+zaimportowanej z KSeF z rabatem w wierszu (`P_10`) wysyłała do KSeF błędne kwoty (FAK-1, krytyczne - np. -135,30 zamiast
+-110,70 zł); „ostatnia przyjęta korekta” była wybierana po kolejności utworzenia szkicu, a nie przyjęcia przez KSeF (FAK-2);
+podatek w PLN korekty walutowej był przeliczany z samej różnicy, co po serii korekt do zera zostawiało 0,01 zł (FAK-5).
+
+**Decyzja (wybór autora: korekty faktur importowanych zostają, kwoty z dokumentu):**
+- Stan przed korektą to kwoty zapisane na pozycjach (`InvoiceCalculator.FromStored`): netto pozycji jak na dokumencie,
+  podatek od sumy netto w stawce. Dla faktur wystawionych w aplikacji wynik jest identyczny jak dotąd.
+- Stan bieżący to stan po korekcie przyjętej przez KSeF najpóźniej (`KsefAcceptedAt`, potem `Id`); liczy go serwer
+  (`GET /api/invoices/{id}/correction-state`), formularz w przeglądarce korzysta z tego wyniku.
+- Faktury spoza aplikacji, których kwot nie da się odtworzyć z pozycji (suma zapisanych netto lub podatek ≠ kwoty dokumentu
+  - np. ceny brutto, inna metoda liczenia VAT), oraz faktury, których ostatnia korekta nie ma stanu przed (metoda
+  różnicowa), nie mogą być korygowane w aplikacji - komunikat wskazuje program, w którym je wystawiono.
+- Korekty walutowe zawsze po kursie faktury korygowanej (jak dotąd); `P_14_xW` = różnica stanów przeliczonych osobno.
+  Korekta z powodu samego kursu jest świadomie poza zakresem (P16).
+
+**Alternatywy:** wyłączenie korekt faktur importowanych (najprościej, ale ogranicza D44); korekta waluty z innym kursem.
+
+**Uzasadnienie:** kwoty korekty muszą odpowiadać dokumentom w KSeF, a nie wynikom przeliczenia aplikacji; gdy aplikacja
+nie potrafi wiernie odtworzyć dokumentu, bezpieczniej odmówić niż wysłać błędne kwoty podatku.
+

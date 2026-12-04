@@ -100,6 +100,9 @@ z `deploy/secrets/` - przechowywany oddzielnie od kopii bazy.
 
 - aktualizacja: `git pull && git submodule update && docker compose -f docker-compose.prod.yml --env-file .env up -d --build`
   (migracje wykonają się przy starcie; po aktualizacji service worker PWA pobierze nową wersję aplikacji),
+  Aplikacja działa jako **jedna instancja** (D58): usługi w tle (wysyłka do KSeF, synchronizacja, poczta) nie mają
+  blokad między instancjami. `docker compose up` odtwarza kontener w kolejności „zatrzymanie starej wersji, start nowej”
+  - nie uruchamiaj dwóch kontenerów API naraz ani skalowania (`--scale`),
 - stan: `GET /api/health` (także `HEALTHCHECK` kontenera), logi: `docker compose ... logs -f app proxy`,
 - odnowienie certyfikatu HTTPS: automatycznie (Caddy).
 

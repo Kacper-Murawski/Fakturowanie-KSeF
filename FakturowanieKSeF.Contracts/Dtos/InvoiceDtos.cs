@@ -19,6 +19,12 @@ public sealed record InvoiceItemDto(
     decimal VatAmount,
     decimal GrossAmount);
 
+/// <summary>
+/// Stan faktury do wystawienia korekty: pozycje po ostatniej korekcie przyjętej przez KSeF (z kwotami zapisanymi),
+/// czy inna korekta jest w toku i - gdy korekta w aplikacji nie jest możliwa - powód (D59).
+/// </summary>
+public sealed record CorrectionStateDto(IReadOnlyList<InvoiceItemDto> Items, bool PendingCorrection, string? NotCorrectable);
+
 /// <summary>Wiersz listy faktur.</summary>
 public sealed record InvoiceListItemDto(
     int Id,
