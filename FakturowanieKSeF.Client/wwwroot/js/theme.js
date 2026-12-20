@@ -2,7 +2,7 @@
 // Wybór użytkownika w localStorage; bez wyboru - ustawienie systemu. Plik lokalny - zgodny z CSP (script-src 'self').
 (function () {
     var key = 'ksef.theme';
-    var colors = { light: '#047857', dark: '#0b1114' };
+    var colors = { light: '#1d4f91', dark: '#1a2332' };
 
     function stored() {
         try { return localStorage.getItem(key); } catch (e) { return null; }

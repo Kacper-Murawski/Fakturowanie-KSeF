@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.RegularExpressions;
+using FakturowanieKSeF.Contracts;
 using FakturowanieKSeF.Ksef;
 using FakturowanieKSeF.Tests.Infrastructure;
 using Microsoft.Playwright;
@@ -89,8 +90,29 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await row.Locator("input[aria-label^='Nazwa pozycji']").FillAsync(name);
         await row.Locator("input[aria-label='Ilość']").FillAsync(qty);
         await row.Locator("input[aria-label='Cena netto']").FillAsync(price);
-        if (vatRate is not null) await row.Locator("select[aria-label='Stawka VAT']").SelectOptionAsync(vatRate);
+        if (vatRate is not null) await SelectAsync(page, row.Locator(".sel-vat"), Enum.Parse<VatRate>(vatRate).ToDisplayName());
         await row.Locator("input[aria-label='Cena netto']").PressAsync("Tab");
+    }
+
+    /// <summary>
+    /// Wybór opcji z listy rozwijanej MudBlazor (D60) - to nie jest natywny &lt;select&gt;: kliknięcie pola otwiera
+    /// listę w warstwie nad stroną, a opcję wybiera się kliknięciem jej tekstu.
+    /// </summary>
+    private static async Task SelectAsync(IPage page, ILocator select, string optionText)
+    {
+        await select.First.ClickAsync();
+        var option = page.Locator(".mud-popover-open .mud-list-item")
+            .Filter(new() { HasTextRegex = new Regex($"^\\s*{Regex.Escape(optionText)}\\s*$") });
+        await option.First.ClickAsync();
+        await Expect(page.Locator(".mud-popover-open .mud-list-item")).ToHaveCountAsync(0);
+    }
+
+    /// <summary>Pole daty MudBlazor: wpisanie w formacie polskim i zatwierdzenie (Enter), jak użytkownik z klawiatury.</summary>
+    private static async Task FillDateAsync(IPage page, string selector, DateOnly date)
+    {
+        await page.FillAsync(selector, date.ToString("dd.MM.yyyy"));
+        await page.PressAsync(selector, "Tab");
+        await Expect(page.Locator(selector)).ToHaveValueAsync(date.ToString("dd.MM.yyyy"));
     }
 
     private static async Task FillManualBuyerAsync(IPage page, string name, string? nip = null)
@@ -150,7 +172,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
 
         // Faktura z sumami liczonymi na żywo
         await page.GotoAsync("/faktury/nowa");
-        await page.SelectOptionAsync("#customer", new SelectOptionValue { Label = "Kontrahent E2E S.A. (NIP 123-456-32-18)" });
+        await SelectAsync(page, page.Locator(".sel-customer"), "Kontrahent E2E S.A. (NIP 123-456-32-18)");
         await FillItemAsync(page, 0, "Usługa programistyczna", "10", "150");
         await page.ClickAsync("text=+ Dodaj pozycję");
         await FillItemAsync(page, 1, "Książka", "1", "50", "Rate5");
@@ -201,7 +223,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await Expect(page.GetByText("Podaj podstawę prawną zwolnienia z VAT").First).ToBeVisibleAsync();
 
         // Poprawienie pól i od razu „Zapisz” (bez opuszczania pola) - zapis musi się wykonać
-        await Row(page, 0).Locator("input[aria-label='Ilość']").FillAsync("1,5".Replace(',', '.'));
+        await Row(page, 0).Locator("input[aria-label='Ilość']").FillAsync("1,5"); // pole liczbowe MudBlazor w kulturze pl-PL - przecinek dziesiętny
         await page.FillAsync("#exemption", "art. 43 ust. 1 pkt 19 ustawy o VAT");
         await page.ClickAsync("button[type=submit]");
         await page.WaitForURLAsync(new Regex("/faktury/\\d+$"));
@@ -432,8 +454,8 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await Expect(page.Locator("#number")).ToHaveValueAsync(""); // numer nadany automatycznie przy zapisie
 
         // Termin zachowuje odstęp 7 dni od daty wystawienia
-        var issue = DateOnly.Parse(await page.Locator("#issue").InputValueAsync());
-        var due = DateOnly.Parse(await page.Locator("#due").InputValueAsync());
+        var issue = DateOnly.ParseExact(await page.Locator("#issue").InputValueAsync(), "dd.MM.yyyy");
+        var due = DateOnly.ParseExact(await page.Locator("#due").InputValueAsync(), "dd.MM.yyyy");
         Assert.Equal(7, due.DayNumber - issue.DayNumber);
         await E2EFixture.ScreenshotAsync(page, "18-wystaw-podobna");
 
@@ -496,7 +518,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await Expect(page.Locator("[data-testid=payment-panel] [data-testid=remaining]")).ToContainTextAsync("984,00");
 
         await page.GotoAsync("/faktury");
-        await Expect(page.Locator("tbody .pill:has-text('KOR')")).ToHaveCountAsync(1);
+        await Expect(page.Locator("tbody .mud-chip:has-text('KOR')")).ToHaveCountAsync(1);
     }
 
     [E2EFact]
@@ -511,7 +533,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await page.GotoAsync("/faktury/nowa");
         await FillManualBuyerAsync(page, "Klient Gotówkowy", "1234563218");
         await FillItemAsync(page, 0, "Naprawa sprzętu", "1", "200");
-        await page.SelectOptionAsync("#payment", "Cash");
+        await SelectAsync(page, page.Locator(".sel-payment"), "Gotówka");
         await page.CheckAsync("#paid");
         await Expect(page.Locator("#due")).ToHaveCountAsync(0); // termin zbędny - faktura zapłacona
         await Expect(page.Locator("#paid-on")).ToHaveValueAsync(await page.Locator("#issue").InputValueAsync());
@@ -587,8 +609,8 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await row.Locator("input[aria-label^='Nazwa pozycji']").FillAsync("przegląd klimatyzacji");
         await Expect(row.Locator("input[aria-label^='Nazwa pozycji']")).ToHaveValueAsync("Przegląd klimatyzacji");
         await Expect(row.Locator("input[aria-label='Jednostka miary']")).ToHaveValueAsync("usł.");
-        await Expect(row.Locator("input[aria-label='Cena netto']")).ToHaveValueAsync("1234.5");
-        await Expect(row.Locator("select[aria-label='Stawka VAT']")).ToHaveValueAsync("Rate8");
+        await Expect(row.Locator("input[aria-label='Cena netto']")).ToHaveValueAsync("1234,5");
+        await Expect(row.Locator(".sel-vat input").First).ToHaveValueAsync("8%");
         await Expect(page.Locator("[data-testid=total-gross]")).ToContainTextAsync("1 333,26");
 
         // Nowa pozycja spoza katalogu - „zapisz w katalogu”
@@ -625,7 +647,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await page.WaitForURLAsync(new Regex("/kontrahenci$"));
 
         await page.GotoAsync("/faktury/nowa");
-        await page.SelectOptionAsync("#customer", new SelectOptionValue { Label = "Odbiorca Maili S.A. (NIP 123-456-32-18)" });
+        await SelectAsync(page, page.Locator(".sel-customer"), "Odbiorca Maili S.A. (NIP 123-456-32-18)");
         await FillItemAsync(page, 0, "Usługa", "1", "100");
         await page.ClickAsync("button[type=submit]");
         await page.WaitForURLAsync(new Regex("/faktury/\\d+$"));
@@ -668,8 +690,8 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await page.GotoAsync("/faktury/nowa");
         await FillManualBuyerAsync(page, "Dłużnik sp. z o.o.", "1234563218");
         await FillItemAsync(page, 0, "Usługa", "1", "500");
-        await page.FillAsync("#issue", "2026-09-01");
-        await page.FillAsync("#due", "2026-09-15");
+        await FillDateAsync(page, "#issue", new DateOnly(2026, 9, 1));
+        await FillDateAsync(page, "#due", new DateOnly(2026, 9, 15));
         await page.ClickAsync("button[type=submit]");
         await page.WaitForURLAsync(new Regex("/faktury/\\d+$"));
         await page.ClickAsync("text=Wyślij do KSeF");
@@ -784,8 +806,8 @@ public class UserScenariosE2ETests(E2EFixture fx)
             await FillManualBuyerAsync(page, buyer, "1234563218");
             await FillItemAsync(page, 0, "Usługa", "1", price);
             var issue = DateTime.Today.AddMonths(-monthsAgo);
-            await page.FillAsync("#issue", issue.ToString("yyyy-MM-dd"));
-            await page.FillAsync("#due", issue.AddDays(14).ToString("yyyy-MM-dd"));
+            await FillDateAsync(page, "#issue", DateOnly.FromDateTime(issue));
+            await FillDateAsync(page, "#due", DateOnly.FromDateTime(issue.AddDays(14)));
             await page.ClickAsync("button[type=submit]");
             await page.WaitForURLAsync(new Regex("/faktury/\\d+$"));
             await page.ClickAsync("text=Wyślij do KSeF");
@@ -941,7 +963,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await NewUserWithCompanyAsync(page);
 
         await page.GotoAsync("/faktury/nowa");
-        await page.Locator("label[for=kind-proforma]").ClickAsync();
+        await page.Locator("[data-testid=kind-proforma]").ClickAsync();
         await Expect(page.Locator("h1")).ToHaveTextAsync("Nowa faktura proforma");
         await Expect(page.Locator("#number")).ToHaveAttributeAsync("placeholder", new Regex("^PRO/1/"));
         await Expect(page.Locator("#paid")).ToHaveCountAsync(0); // proforma nie jest oznaczana jako zapłacona
@@ -972,7 +994,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await Expect(page.Locator("text=Wystaw fakturę VAT")).ToHaveCountAsync(0);
 
         await page.ClickAsync("nav >> text=Faktury");
-        await Expect(page.Locator("tbody .pill[title^='Faktura proforma']")).ToHaveCountAsync(1);
+        await Expect(page.Locator("tbody .mud-chip[title^='Faktura proforma']")).ToHaveCountAsync(1);
     }
 
     [E2EFact]
@@ -986,9 +1008,9 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await page.GotoAsync("/faktury/nowa");
         await FillManualBuyerAsync(page, "Foreign Client GmbH", "1234563218");
         await FillItemAsync(page, 0, "Consulting", "10", "100");
-        await page.FillAsync("#issue", "2026-11-06");
-        await page.FillAsync("#due", "2026-11-20");
-        await page.SelectOptionAsync("#currency", "EUR");
+        await FillDateAsync(page, "#issue", new DateOnly(2026, 11, 6));
+        await FillDateAsync(page, "#due", new DateOnly(2026, 11, 20));
+        await SelectAsync(page, page.Locator(".sel-currency"), "EUR");
 
         // Kurs z dnia roboczego przed dniem sprzedaży (atrapa NBP) i podatek w PLN liczony na żywo
         var rate = page.Locator("[data-testid=exchange-rate]");
@@ -1029,7 +1051,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await page.ClickAsync("button:has-text('Pobierz z KSeF wystawione poza aplikacją')");
         await Expect(page.Locator("[data-testid=import-result]")).ToContainTextAsync("Pobrano faktury wystawione poza aplikacją: 1");
         await Expect(page.Locator("tbody")).ToContainTextAsync("STARY-PROGRAM/7/2026");
-        await Expect(page.Locator("tbody .pill:has-text('spoza aplikacji')")).ToHaveCountAsync(1);
+        await Expect(page.Locator("tbody .mud-chip:has-text('spoza aplikacji')")).ToHaveCountAsync(1);
         await E2EFixture.ScreenshotAsync(page, "34-import-sprzedazy-z-ksef");
 
         await page.ClickAsync("tbody a:has-text('STARY-PROGRAM/7/2026')");
@@ -1046,7 +1068,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
 
         var manifestHref = await page.Locator("link[rel=manifest]").GetAttributeAsync("href");
         Assert.Equal("manifest.webmanifest", manifestHref);
-        await Expect(page.Locator("meta[name=theme-color]")).ToHaveAttributeAsync("content", "#047857");
+        await Expect(page.Locator("meta[name=theme-color]")).ToHaveAttributeAsync("content", "#1d4f91");
 
         // Service worker zarejestrowany (w wersji deweloperskiej bez pamięci podręcznej)
         var script = await page.EvaluateAsync<string>("async () => (await navigator.serviceWorker.ready).active.scriptURL");
@@ -1165,8 +1187,8 @@ public class UserScenariosE2ETests(E2EFixture fx)
         // Tryb ciemny: inne tło strony i zapamiętanie wyboru po odświeżeniu (localStorage)
         await page.ClickAsync("[data-testid=theme-toggle]");
         await Expect(html).ToHaveAttributeAsync("data-bs-theme", "dark");
-        await Expect(page.Locator("body")).ToHaveCSSAsync("background-color", "rgb(11, 17, 20)");
-        await Expect(page.Locator("meta[name=theme-color]")).ToHaveAttributeAsync("content", "#0b1114");
+        await Expect(page.Locator("body")).ToHaveCSSAsync("background-color", "rgb(18, 24, 32)");
+        await Expect(page.Locator("meta[name=theme-color]")).ToHaveAttributeAsync("content", "#1a2332");
         await E2EFixture.ScreenshotAsync(page, "38-tryb-ciemny");
         await page.ReloadAsync();
         await Expect(page.Locator("h1")).ToHaveTextAsync("Pulpit");
@@ -1174,7 +1196,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
 
         await page.ClickAsync("[data-testid=theme-toggle]");
         await Expect(html).ToHaveAttributeAsync("data-bs-theme", "light");
-        await Expect(page.Locator("body")).ToHaveCSSAsync("background-color", "rgb(243, 245, 247)");
+        await Expect(page.Locator("body")).ToHaveCSSAsync("background-color", "rgb(244, 245, 247)");
     }
 
     [E2EFact]
@@ -1204,9 +1226,10 @@ public class UserScenariosE2ETests(E2EFixture fx)
 
         // Telefon: wiersz tabeli jako karta (bez nagłówka tabeli i bez poziomego przewijania strony)
         await page.SetViewportSizeAsync(390, 844);
-        await Expect(page.Locator("table.table-stack thead")).ToBeHiddenAsync();
+        await Expect(page.Locator(".invoice-table thead")).ToBeHiddenAsync();
         await Expect(page.Locator("tbody tr").First).ToContainTextAsync("123,00");
-        Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1"));
+        var wide = await page.EvaluateAsync<string>("() => { const w = window.innerWidth; const out=[]; document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.right > w + 1 && r.width > 0) out.push(e.tagName + '.' + String(e.className).slice(0, 70) + ' ' + Math.round(r.right)); }); return document.documentElement.scrollWidth + ' ' + w + ' ' + out.slice(0, 10).join(' | '); }");
+        Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), wide);
     }
 }
 

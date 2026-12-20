@@ -5,151 +5,144 @@
 
 <PageTitle>Faktury - Fakturowanie KSeF</PageTitle>
 
-<div class="page-header">
-    <div>
-        <h1>Faktury</h1>
-        <p class="page-subtitle">Faktury sprzedaży wystawione w aplikacji i pobrane z KSeF</p>
-    </div>
+<div class="mud-page-head">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Faktury</MudText>
     @if (Ctx.CanIssue)
     {
-        <div class="page-actions">
-            <button class="btn btn-outline-secondary" disabled="@importing" @onclick="ImportAsync"
-                    title="Faktury sprzedażowe wystawione w innym programie lub aplikacji MF, przesłane do KSeF">
-                <Icon Name="refresh" Size="17" />
+        <div class="actions">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="importing" OnClick="ImportAsync"
+                       StartIcon="@Icons.Material.Outlined.CloudDownload"
+                       title="Faktury sprzedażowe wystawione w innym programie lub aplikacji MF, przesłane do KSeF">
                 @(importing ? "Pobieranie…" : "Pobierz z KSeF wystawione poza aplikacją")
-            </button>
-            <a class="btn btn-primary" href="faktury/nowa"><Icon Name="plus" Size="17" Stroke="2.2" /> Nowa faktura</a>
+            </MudButton>
+            <MudButton Href="faktury/nowa" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" DropShadow="false">Nowa faktura</MudButton>
         </div>
     }
 </div>
 
 @if (importResult is { } ir)
 {
-    <div class="alert alert-success" role="status" data-testid="import-result">
+    <MudAlert Severity="Severity.Success" Dense="true" Class="mb-3 alert-success" data-testid="import-result">
         Pobrano faktury wystawione poza aplikacją: @ir.Downloaded@(ir.Skipped > 0 ? $" (pominięto nieobsługiwane: {ir.Skipped})" : "").
         @(ir.Complete ? "" : "Pozostałe zostaną pobrane w kolejnym przebiegu.")
-    </div>
+    </MudAlert>
 }
 
 <ProblemAlert Problem="problem" />
 
-<section class="table-card" aria-label="Lista faktur">
-    <div class="table-card-toolbar">
-        <div class="segmented" role="group" aria-label="Status faktur" data-testid="status-tabs">
+<MudPaper Elevation="1" aria-label="Lista faktur">
+    <div class="list-toolbar pa-3">
+        <MudButtonGroup Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" data-testid="status-tabs" aria-label="Status faktur">
             @foreach (var (value, label) in StatusTabs)
             {
-                <button type="button" class="@((Status ?? "") == value ? "active" : null)" aria-pressed="@((Status ?? "") == value ? "true" : "false")"
-                        @onclick="() => SetStatusAsync(value)">@label</button>
+                var active = (Status ?? "") == value;
+                <MudButton Variant="@(active ? Variant.Filled : Variant.Outlined)" Class="@(active ? "active" : null)" DropShadow="false"
+                           aria-pressed="@(active ? "true" : "false")" OnClick="() => SetStatusAsync(value)">@label</MudButton>
             }
-        </div>
-        <div class="filters">
-            <div class="filter-search">
-                <label class="visually-hidden" for="q">Szukaj</label>
-                <Icon Name="search" Size="16" Stroke="2" />
-                <input id="q" type="search" class="form-control" placeholder="Numer, nabywca, NIP, numer KSeF…" @bind="Q" @bind:event="oninput" @bind:after="SearchAsync" />
-            </div>
-            <label class="visually-hidden" for="payment">Płatność</label>
-            <select id="payment" class="form-select" @bind="Payment" @bind:after="ApplyFiltersAsync">
-                <option value="">Płatność: wszystkie</option>
-                <option value="@PaymentFilter.Unpaid">Nieopłacone</option>
-                <option value="@PaymentFilter.Overdue">Po terminie</option>
-                <option value="@PaymentFilter.Paid">Opłacone</option>
-            </select>
-            <span class="filter-dates">
-                <label class="visually-hidden" for="from">Wystawione od</label>
-                <input id="from" type="date" class="form-control" title="Wystawione od" @bind="From" @bind:after="ApplyFiltersAsync" />
-                <span class="muted" aria-hidden="true">–</span>
-                <label class="visually-hidden" for="to">Wystawione do</label>
-                <input id="to" type="date" class="form-control" title="Wystawione do" @bind="To" @bind:after="ApplyFiltersAsync" />
-            </span>
+        </MudButtonGroup>
+        <div class="list-filters">
+        <MudTextField T="string" Value="Q" ValueChanged="OnSearchChanged" InputId="q" Placeholder="Numer, nabywca, NIP, numer KSeF"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Immediate="true" DebounceInterval="300" Clearable="true" Class="f-search" aria-label="Szukaj" />
+        <MudSelect T="string" Value="@(Payment ?? "")" ValueChanged="OnPaymentChanged" Label="Płatność" Variant="Variant.Outlined" Margin="Margin.Dense"
+                   InputId="payment" Class="f-payment" Dense="true">
+            <MudSelectItem Value="@("")">Wszystkie</MudSelectItem>
+            <MudSelectItem Value="@nameof(PaymentFilter.Unpaid)">Nieopłacone</MudSelectItem>
+            <MudSelectItem Value="@nameof(PaymentFilter.Overdue)">Po terminie</MudSelectItem>
+            <MudSelectItem Value="@nameof(PaymentFilter.Paid)">Opłacone</MudSelectItem>
+        </MudSelect>
+        <MudDatePicker Date="ToDateTime(From)" DateChanged="d => OnDateChanged(d, true)" Label="Wystawione od" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Clearable="true" Editable="true" Class="f-date" />
+        <MudDatePicker Date="ToDateTime(To)" DateChanged="d => OnDateChanged(d, false)" Label="Wystawione do" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Clearable="true" Editable="true" Class="f-date" />
         </div>
     </div>
+    <MudDivider />
 
     @if (data is null)
     {
-        <p class="muted p-4 mb-0">Wczytywanie…</p>
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
     }
     else if (data.TotalCount == 0)
     {
-        <div class="empty-state">
-            <span class="empty-icon"><Icon Name="file" Size="24" /></span>
-            <h2>Brak faktur</h2>
-            <p>Brak faktur spełniających kryteria.</p>
+        <div class="pa-8 text-center">
+            <MudText Typo="Typo.body1">Brak faktur spełniających kryteria.</MudText>
             @if (Ctx.CanIssue && !HasFilters)
             {
-                <a class="btn btn-primary" href="faktury/nowa"><Icon Name="plus" Size="17" Stroke="2.2" /> Wystaw pierwszą fakturę</a>
+                <MudButton Href="faktury/nowa" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" StartIcon="@Icons.Material.Filled.Add" DropShadow="false">Wystaw pierwszą fakturę</MudButton>
             }
         </div>
     }
     else
     {
-        <div class="table-responsive">
-            <table class="table align-middle table-stack">
-                <thead>
-                    <tr>
-                        <th>Numer</th><th>Nabywca</th><th>Wystawiona</th>
-                        <th class="text-end">Brutto</th><th>KSeF</th><th>Płatność</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var i in data.Items)
+        <MudTable Items="data.Items" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm" T="InvoiceListItemDto"
+                  RowClass="clickable" OnRowClick="e => Open(e.Item!.Id)" Class="invoice-table">
+            <HeaderContent>
+                <MudTh>Numer</MudTh>
+                <MudTh>Nabywca</MudTh>
+                <MudTh>Wystawiona</MudTh>
+                <MudTh Class="num">Brutto</MudTh>
+                <MudTh>KSeF</MudTh>
+                <MudTh>Płatność</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Numer">
+                    <a class="row-link" href="faktury/@context.Id">@context.Number</a>
+                    @if (context.Kind == InvoiceKind.Correction)
                     {
-                        <tr role="button" @onclick="() => Open(i.Id)">
-                            <td data-col="main">
-                                <a class="row-link" href="faktury/@i.Id">@i.Number</a>
-                                <div class="d-flex flex-wrap gap-1 mt-1">
-                                    @if (i.Kind == InvoiceKind.Correction)
-                                    {
-                                        <span class="pill pill-warning" title="Faktura korygująca">KOR</span>
-                                    }
-                                    @if (i.Kind == InvoiceKind.Proforma)
-                                    {
-                                        <span class="pill pill-info" title="Faktura proforma - nie trafia do KSeF">PRO</span>
-                                    }
-                                    @if (i.Origin == InvoiceOrigin.KsefImport)
-                                    {
-                                        <span class="pill" title="Wystawiona poza aplikacją, pobrana z KSeF">spoza aplikacji</span>
-                                    }
-                                </div>
-                            </td>
-                            <td data-col="party">@i.BuyerName<div class="cell-sub text-nowrap">@(i.BuyerNip is null ? "" : "NIP " + Format.Nip(i.BuyerNip))</div></td>
-                            <td data-col="date" data-label="Wystawiona" class="text-nowrap">@Format.Date(i.IssueDate)</td>
-                            <td data-col="amount" class="text-end text-nowrap">
-                                <span class="cell-main">@Format.Money(i.TotalGross, i.Currency)</span>
-                                <div class="cell-sub">netto @Format.Money(i.TotalNet, i.Currency)</div>
-                            </td>
-                            <td data-col="status">
-                                @if (i.Kind == InvoiceKind.Proforma)
-                                {
-                                    <span class="pill pill-info">proforma</span>
-                                }
-                                else
-                                {
-                                    <StatusBadge Status="i.Status" />
-                                }
-                            </td>
-                            <td data-col="payment">
-                                <PaymentBadge Status="i.PaymentStatus" IsOverdue="i.IsOverdue" />
-                                @if (i.PaymentStatus is not null && i.DueDate is not null && i.PaymentStatus != PaymentStatus.Paid)
-                                {
-                                    <div class="cell-sub mt-1">termin @Format.Date(i.DueDate)</div>
-                                }
-                            </td>
-                        </tr>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" title="Faktura korygująca">KOR</MudChip>
                     }
-                </tbody>
-            </table>
-        </div>
+                    @if (context.Kind == InvoiceKind.Proforma)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" title="Faktura proforma - nie trafia do KSeF">PRO</MudChip>
+                    }
+                    @if (context.Origin == InvoiceOrigin.KsefImport)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" title="Wystawiona poza aplikacją, pobrana z KSeF">spoza aplikacji</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Nabywca" Style="min-width:14rem">
+                    @context.BuyerName
+                    @if (context.BuyerNip is not null)
+                    {
+                        <span class="cell-sub2">NIP @Format.Nip(context.BuyerNip)</span>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Wystawiona" Style="white-space:nowrap">@Format.Date(context.IssueDate)</MudTd>
+                <MudTd DataLabel="Brutto" Class="num">
+                    <b>@Format.Money(context.TotalGross, context.Currency)</b>
+                    <span class="cell-sub2">netto @Format.Money(context.TotalNet, context.Currency)</span>
+                </MudTd>
+                <MudTd DataLabel="KSeF">
+                    @if (context.Kind == InvoiceKind.Proforma)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Info">proforma</MudText>
+                    }
+                    else
+                    {
+                        <StatusBadge Status="context.Status" />
+                    }
+                </MudTd>
+                <MudTd DataLabel="Płatność">
+                    <PaymentBadge Status="context.PaymentStatus" IsOverdue="context.IsOverdue" />
+                    @if (context.PaymentStatus is not null && context.DueDate is not null && context.PaymentStatus != PaymentStatus.Paid)
+                    {
+                        <span class="cell-sub2">termin @Format.Date(context.DueDate)</span>
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
 
-        <nav class="table-card-footer" aria-label="Stronicowanie">
-            <span class="muted">Faktury @((data.Page - 1) * data.PageSize + 1)–@Math.Min(data.Page * data.PageSize, data.TotalCount) z @data.TotalCount</span>
+        <MudDivider />
+        <nav class="d-flex align-center justify-space-between flex-wrap gap-2 pa-3" aria-label="Stronicowanie">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Faktury @((data.Page - 1) * data.PageSize + 1)–@Math.Min(data.Page * data.PageSize, data.TotalCount) z @data.TotalCount</MudText>
             <div class="d-flex gap-2">
-                <button class="btn btn-outline-secondary btn-sm" disabled="@(data.Page <= 1)" @onclick="() => GoToPageAsync(data.Page - 1)"><Icon Name="chevron-left" Size="16" /> Poprzednia</button>
-                <button class="btn btn-outline-secondary btn-sm" disabled="@(data.Page * data.PageSize >= data.TotalCount)" @onclick="() => GoToPageAsync(data.Page + 1)">Następna <Icon Name="chevron-right" Size="16" /></button>
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(data.Page <= 1)" OnClick="() => GoToPageAsync(data.Page - 1)" StartIcon="@Icons.Material.Filled.ChevronLeft">Poprzednia</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(data.Page * data.PageSize >= data.TotalCount)" OnClick="() => GoToPageAsync(data.Page + 1)" EndIcon="@Icons.Material.Filled.ChevronRight">Następna</MudButton>
             </div>
         </nav>
     }
-</section>
+</MudPaper>
 
 @code {
     protected override async Task OnInitializedAsync() => await Ctx.EnsureLoadedAsync();
@@ -164,7 +157,6 @@
 
     private PagedResult<InvoiceListItemDto>? data;
     private ApiProblem? problem;
-    private CancellationTokenSource? debounce;
 
     protected override Task OnParametersSetAsync() => LoadAsync();
 
@@ -197,13 +189,26 @@
         data = result.Value ?? new PagedResult<InvoiceListItemDto>([], 0, 1, 20);
     }
 
-    private async Task SearchAsync()
+    private Task OnSearchChanged(string? value)
     {
-        debounce?.Cancel();
-        debounce = new CancellationTokenSource();
-        try { await Task.Delay(300, debounce.Token); } catch (TaskCanceledException) { return; }
-        await ApplyFiltersAsync();
+        Q = value;
+        return ApplyFiltersAsync();
     }
+
+    private Task OnPaymentChanged(string? value)
+    {
+        Payment = string.IsNullOrEmpty(value) ? null : value;
+        return ApplyFiltersAsync();
+    }
+
+    private Task OnDateChanged(DateTime? value, bool from)
+    {
+        var date = value is { } d ? DateOnly.FromDateTime(d) : (DateOnly?)null;
+        if (from) From = date; else To = date;
+        return ApplyFiltersAsync();
+    }
+
+    private static DateTime? ToDateTime(DateOnly? d) => d?.ToDateTime(TimeOnly.MinValue);
 
     private Task ApplyFiltersAsync()
     {

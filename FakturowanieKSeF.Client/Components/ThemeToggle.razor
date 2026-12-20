@@ -1,36 +1,15 @@
-@* Przełącznik trybu jasny/ciemny (D50) - stan w atrybucie data-bs-theme i localStorage (js/theme.js) *@
-@inject IJSRuntime JS
+@* Przełącznik trybu jasny/ciemny (D50, D60) - wspólny stan dla MudBlazor i stron w Bootstrapie (ThemeState) *@
+@implements IDisposable
+@inject ThemeState ThemeState
 
-<button type="button" class="app-icon-btn" data-testid="theme-toggle" @onclick="ToggleAsync"
-        aria-label="@(dark ? "Włącz tryb jasny" : "Włącz tryb ciemny")" title="@(dark ? "Tryb jasny" : "Tryb ciemny")">
-    <Icon Name="@(dark ? "sun" : "moon")" Size="19" />
-</button>
+<MudIconButton Icon="@(ThemeState.IsDark ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" Color="Color.Inherit"
+               data-testid="theme-toggle" OnClick="ThemeState.ToggleAsync"
+               aria-label="@(ThemeState.IsDark ? "Włącz tryb jasny" : "Włącz tryb ciemny")" title="@(ThemeState.IsDark ? "Tryb jasny" : "Tryb ciemny")" />
 
 @code {
-    private bool dark;
+    protected override void OnInitialized() => ThemeState.Changed += Refresh;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        // Gdy js/theme.js się nie wczytał (np. stara wersja strony w pamięci podręcznej) - zostaje tryb jasny, bez błędu
-        try
-        {
-            dark = await JS.InvokeAsync<string>("ksefTheme.get") == "dark";
-            StateHasChanged();
-        }
-        catch (JSException)
-        {
-        }
-    }
+    private void Refresh() => InvokeAsync(StateHasChanged);
 
-    private async Task ToggleAsync()
-    {
-        try
-        {
-            dark = await JS.InvokeAsync<string>("ksefTheme.toggle") == "dark";
-        }
-        catch (JSException)
-        {
-        }
-    }
+    public void Dispose() => ThemeState.Changed -= Refresh;
 }

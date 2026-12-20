@@ -1,0 +1,19 @@
+@* Pole daty (D60): kalendarz MudBlazor w formacie polskim (dd.MM.rrrr), wartość jako DateOnly.
+   Można też wpisać datę z klawiatury (dd.MM.rrrr albo rrrr-MM-dd). *@
+<MudDatePicker Date="Value?.ToDateTime(TimeOnly.MinValue)" DateChanged="OnChanged" Label="@Label" InputId="@InputId"
+               HelperText="@HelperText" Variant="Variant.Outlined" Margin="Margin.Dense" Editable="true" Clearable="@Clearable"
+               Disabled="@Disabled" DateFormat="dd.MM.yyyy" ShowToolbar="false" Class="@Class" />
+
+@code {
+    [Parameter] public DateOnly? Value { get; set; }
+    [Parameter] public EventCallback<DateOnly?> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? InputId { get; set; }
+    [Parameter] public string? HelperText { get; set; }
+    [Parameter] public bool Clearable { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private Task OnChanged(DateTime? value) =>
+        ValueChanged.InvokeAsync(value is { } d ? DateOnly.FromDateTime(d) : null);
+}

@@ -1,7 +1,7 @@
-@* Etykieta stanu rozliczenia faktury *@
+@* Etykieta stanu rozliczenia faktury (D60: MudChip) *@
 @if (Status is { } status)
 {
-    <span class="@Css(status)" data-testid="payment-badge">@Label(status)</span>
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ChipColor(status)" Class="ms-0" data-testid="payment-badge">@Label(status)</MudChip>
 }
 
 @code {
@@ -17,11 +17,11 @@
             _ => "Nieopłacona"
         };
 
-    private string Css(PaymentStatus s) => IsOverdue ? "pill pill-danger"
+    private Color ChipColor(PaymentStatus s) => IsOverdue ? Color.Error
         : s switch
         {
-            PaymentStatus.Paid => "pill pill-success",
-            PaymentStatus.PartiallyPaid => "pill pill-warning",
-            _ => "pill"
+            PaymentStatus.Paid => Color.Success,
+            PaymentStatus.PartiallyPaid => Color.Warning,
+            _ => Color.Default
         };
 }

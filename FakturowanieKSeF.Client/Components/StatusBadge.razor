@@ -1,5 +1,14 @@
-<span class="@Format.StatusCss(Status) pill-dot" data-testid="status-badge">@Format.Status(Status)</span>
+@* Status faktury w KSeF (D60: MudChip, kolor zawsze z tekstem) *@
+<MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ChipColor" Class="ms-0" data-testid="status-badge">@Format.Status(Status)</MudChip>
 
 @code {
     [Parameter, EditorRequired] public InvoiceStatus Status { get; set; }
+
+    private Color ChipColor => Status switch
+    {
+        InvoiceStatus.Pending => Color.Warning,
+        InvoiceStatus.Accepted => Color.Success,
+        InvoiceStatus.Rejected => Color.Error,
+        _ => Color.Default
+    };
 }

@@ -56,7 +56,9 @@
 - Testy E2E (Playwright): `FakturowanieKSeF.Tests/E2E`, uruchamiane z `E2E_TESTS=1` (CI zawsze); nowa funkcja UI = scenariusz E2E.
   Lokalnie w kontenerze: `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`.
 - Dokumentacja do pracy: indeks `docs/README.md` - aktualizuj odpowiedni dokument przy każdej zmianie.
-- UI: design system w `wwwroot/css/app.css` (D50) - tokeny CSS dla trybu jasnego i ciemnego, Bootstrap 5.3; używaj klas
+- UI: przejście na komponenty MudBlazor (D60, motyw `AppTheme`, `css/mud-app.css`) - nowe i przerabiane strony pisz na
+  komponentach `Mud*` (pola z `Immediate`, daty `DateField`, w testach E2E listy przez `SelectAsync`). Strony jeszcze nieprzeniesione:
+  design system w `wwwroot/css/app.css` (D50) - tokeny CSS dla trybu jasnego i ciemnego, Bootstrap 5.3; używaj klas
   `page-header`, `surface`, `pill pill-*` (statusy), komponentu `Icon` (SVG); żadnych zewnętrznych czcionek/skryptów (CSP).
   Po zmianie `app.css`/`js/theme.js` podbij parametr `?v=` w `wwwroot/index.html` (wymusza pobranie nowej wersji).
 - Pola tekstowe formularzy: `InputTextLive` (oninput), nie `InputText` - zob. D22.

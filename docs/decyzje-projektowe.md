@@ -1427,3 +1427,27 @@ podatek w PLN korekty walutowej był przeliczany z samej różnicy, co po serii 
 **Uzasadnienie:** kwoty korekty muszą odpowiadać dokumentom w KSeF, a nie wynikom przeliczenia aplikacji; gdy aplikacja
 nie potrafi wiernie odtworzyć dokumentu, bezpieczniej odmówić niż wysłać błędne kwoty podatku.
 
+
+## D60. Interfejs na bibliotece komponentów MudBlazor (próbka)
+
+**Kontekst:** własny design system (D50: Bootstrap 5.3 i własne klasy CSS) dawał wygląd typowy dla interfejsów
+generowanych automatycznie: wszystko w kartach z dużym zaokrągleniem i miękkim cieniem, pastelowe tła, kolorowe
+„pigułki”, kafelki z mini-wykresami, objaśnienia pod każdym nagłówkiem.
+
+**Decyzja (wybór autora: gotowa biblioteka komponentów, najpierw próbka):** interfejs przechodzi na MudBlazor 9.16
+(Material Design, licencja MIT). Próbka obejmuje układ (górny pasek, menu boczne, dolny pasek na telefonie),
+logowanie, pulpit, listę faktur i formularz faktury; pozostałe strony działają w Bootstrapie, a jego tokeny kolorów
+i zaokrągleń zostały przestawione na motyw MudBlazor (`css/mud-app.css`), żeby różnica była możliwie mała.
+- Motyw `AppTheme`: kolor przewodni granatowy (#1d4f91), zaokrąglenia 4 px, czcionka Roboto (pliki lokalne - CSP),
+  tryb jasny i ciemny; wspólny stan trybu dla MudBlazor i stron w Bootstrapie (`ThemeState` + `js/theme.js`).
+- Mniej ozdobników: bez numerowanych kroków i mini-wykresów, statusy jako chipy Material, „Do zrobienia” jako tabela.
+- Pola formularzy: `MudTextField` z `Immediate` (odpowiednik `InputTextLive`, D22), liczby w kulturze pl-PL,
+  daty `MudDatePicker` w formacie dd.MM.rrrr (wcześniej natywne pole daty w formacie przeglądarki).
+- Biblioteka i jej skrypt są serwowane z aplikacji (`_content/MudBlazor`) - bez zmian w CSP.
+
+**Alternatywy:** Fluent UI Blazor (Microsoft; wygląd Office 365, częste zmiany niezgodne wstecz), Radzen Blazor
+(rozbudowane tabele, cięższy), dopracowanie własnego CSS (nie usuwa wrażenia „jednorazowego” wyglądu).
+
+**Uzasadnienie:** utrzymywana biblioteka komponentów daje spójny, rozpoznawalny język wizualny i gotowe kontrolki
+(wybór daty, listy, tabele z widokiem na telefon, dialogi), których nie trzeba utrzymywać we własnym CSS.
+Próbka na osobnej gałęzi pozwala ocenić wygląd przed przeniesieniem pozostałych stron.

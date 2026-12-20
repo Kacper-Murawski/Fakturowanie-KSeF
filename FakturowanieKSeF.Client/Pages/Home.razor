@@ -5,192 +5,182 @@
 
 <PageTitle>Pulpit - Fakturowanie KSeF</PageTitle>
 
-<div class="page-header">
+<div class="mud-page-head">
     <div>
-        <h1>Pulpit</h1>
+        <MudText Typo="Typo.h4" HtmlTag="h1">Pulpit</MudText>
         @if (company is not null)
         {
-            <p class="page-subtitle">@company.Name, NIP @Format.Nip(company.Nip) · @Today</p>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@company.Name · NIP @Format.Nip(company.Nip) · @Today</MudText>
         }
     </div>
     @if (company is not null && Ctx.CanIssue)
     {
-        <div class="page-actions">
-            <a class="btn btn-outline-secondary" href="kontrahenci/nowy"><Icon Name="users" Size="17" /> Dodaj kontrahenta</a>
-            <a class="btn btn-primary" href="faktury/nowa"><Icon Name="plus" Size="17" Stroke="2.2" /> Wystaw fakturę</a>
+        <div class="actions">
+            <MudButton Href="kontrahenci/nowy" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonAdd">Dodaj kontrahenta</MudButton>
+            <MudButton Href="faktury/nowa" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" DropShadow="false">Wystaw fakturę</MudButton>
         </div>
     }
 </div>
 
 @if (loading)
 {
-    <p class="muted">Wczytywanie…</p>
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
 }
 else if (company is null)
 {
-    <section class="todo">
-        <div class="d-flex flex-wrap align-items-center gap-3">
-            <span class="todo-icon icon-primary"><Icon Name="building" Size="22" /></span>
-            <div class="flex-grow-1">
-                <h2 class="section-title">Witaj! Zacznij od danych swojej firmy</h2>
-                <p class="mb-0 muted">Dane firmy (nazwa, NIP, adres) pojawią się jako sprzedawca na każdej wystawianej fakturze.</p>
-            </div>
-            <a class="btn btn-primary" href="firma">Uzupełnij dane firmy</a>
-        </div>
-    </section>
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+        <b>Zacznij od danych swojej firmy.</b> Nazwa, NIP i adres pojawią się jako sprzedawca na każdej fakturze.
+        <MudButton Href="firma" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Class="ms-3" DropShadow="false">Uzupełnij dane firmy</MudButton>
+    </MudAlert>
 }
 else
 {
-    <div class="dash-grid">
-        @* Do zrobienia: aplikacja podpowiada następny krok (D50) *@
-        <section class="todo dash-wide" aria-labelledby="todo-h" data-testid="todo">
-            <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-                <h2 id="todo-h" class="section-title">Do zrobienia</h2>
-                @if (todos.Count > 0)
-                {
-                    <span class="muted small">@todos.Count @Spraw(todos.Count)</span>
-                }
-            </div>
-            @if (todos.Count == 0)
-            {
-                <div class="todo-done">
-                    <span class="todo-icon icon-primary"><Icon Name="check" Size="20" Stroke="2.2" /></span>
-                    <span><strong>Wszystko załatwione.</strong> <span class="muted">Brak szkiców, odrzuconych faktur i zaległości.</span></span>
-                </div>
-            }
-            else
-            {
-                <ul class="todo-list">
-                    @foreach (var t in todos)
-                    {
-                        <li class="todo-item">
-                            <span class="todo-icon @t.IconCss"><Icon Name="@t.Icon" Size="20" /></span>
-                            <span class="todo-text">
-                                <strong>@t.Title</strong>
-                                <span class="muted small">@t.Detail</span>
-                            </span>
-                            <a class="btn @(t.Primary ? "btn-primary" : "btn-outline-secondary") btn-sm" href="@t.Href">@t.Action</a>
-                        </li>
-                    }
-                </ul>
-            }
-        </section>
-
-        <section class="surface dash-narrow p-4 d-flex flex-column gap-3" aria-labelledby="ksef-h" data-testid="ksef-card">
-            <div class="d-flex align-items-center justify-content-between gap-2">
-                <h2 id="ksef-h" class="section-title">KSeF</h2>
-                <span class="pill pill-warning">Środowisko testowe</span>
-            </div>
-            <dl class="stat-list">
-                <dt>Token</dt>
-                <dd>
-                    @if (company.HasKsefToken)
-                    {
-                        <span class="pill pill-success"><Icon Name="check" Size="13" Stroke="2.6" /> aktywny</span>
-                    }
-                    else
-                    {
-                        <a class="pill pill-danger" href="firma">brak - skonfiguruj</a>
-                    }
-                </dd>
-                <dt>Ostatnie pobranie</dt>
-                <dd>@(sync?.LastSyncAt is null ? "—" : Format.DateTime(sync.LastSyncAt))</dd>
-                @foreach (var (label, status, count) in counters)
-                {
-                    <dt>@label</dt>
-                    <dd><a href="faktury?status=@status">@count</a></dd>
-                }
-            </dl>
-        </section>
-    </div>
-
     @if (payments is { } s)
     {
-        <div class="kpi-grid" data-testid="payments-summary">
+        <MudGrid Spacing="3" Class="mb-1" data-testid="payments-summary">
             @if (current is { } cm)
             {
-                <a class="surface kpi" href="faktury">
-                    <span class="kpi-head">Sprzedaż netto · @MonthName(cm)</span>
-                    <span class="kpi-row">
-                        <span class="kpi-value">@Format.Money(cm.SalesNet)</span>
-                        <Sparkline Values="@salesTrend" Color="var(--viz-series-1)" />
-                    </span>
-                    <span class="kpi-note">@(previous is null ? "faktury przekazane do KSeF" : $"{MonthName(previous)}: {Format.Money(previous.SalesNet)}")</span>
-                </a>
-                <a class="surface kpi" href="faktury-otrzymane">
-                    <span class="kpi-head">Koszty netto · @MonthName(cm)</span>
-                    <span class="kpi-row">
-                        <span class="kpi-value">@Format.Money(cm.CostsNet)</span>
-                        <Sparkline Values="@costsTrend" Color="var(--viz-series-2)" />
-                    </span>
-                    <span class="kpi-note">@(previous is null ? "faktury otrzymane z KSeF" : $"{MonthName(previous)}: {Format.Money(previous.CostsNet)}")</span>
-                </a>
+                <MudItem xs="12" sm="6" lg="3">
+                    <MudPaper Elevation="1" Class="pa-4">
+                        <div class="stat-label">Sprzedaż netto · @MonthName(cm)</div>
+                        <a class="stat-value" href="faktury">@Format.Money(cm.SalesNet)</a>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@(previous is null ? "faktury przekazane do KSeF" : $"{MonthName(previous)}: {Format.Money(previous.SalesNet)}")</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="3">
+                    <MudPaper Elevation="1" Class="pa-4">
+                        <div class="stat-label">Koszty netto · @MonthName(cm)</div>
+                        <a class="stat-value" href="faktury-otrzymane">@Format.Money(cm.CostsNet)</a>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@(previous is null ? "faktury otrzymane z KSeF" : $"{MonthName(previous)}: {Format.Money(previous.CostsNet)}")</MudText>
+                    </MudPaper>
+                </MudItem>
             }
-            <div class="surface kpi">
-                <span class="kpi-head">
-                    Należności
-                    @if (s.ReceivablesOverdueCount > 0)
-                    {
-                        <a class="pill pill-danger" href="faktury?payment=Overdue">@s.ReceivablesOverdueCount po terminie</a>
-                    }
-                </span>
-                <a class="kpi-value text-decoration-none" href="faktury?payment=Unpaid" data-testid="receivables">@Format.Money(s.ReceivablesTotal)</a>
-                <span class="kpi-note">
-                    do zapłaty przez nabywców: @s.ReceivablesCount @Faktur(s.ReceivablesCount)
-                    @if (s.ReceivablesOverdueCount > 0) { <span>· po terminie @Format.Money(s.ReceivablesOverdue)</span> }
-                </span>
-            </div>
-            <div class="surface kpi">
-                <span class="kpi-head">
-                    Zobowiązania
-                    @if (s.PayablesOverdueCount > 0)
-                    {
-                        <a class="pill pill-danger" href="faktury-otrzymane?payment=Overdue">@s.PayablesOverdueCount po terminie</a>
-                    }
-                </span>
-                <a class="kpi-value text-decoration-none" href="faktury-otrzymane?payment=Unpaid" data-testid="payables">@Format.Money(s.PayablesTotal)</a>
-                <span class="kpi-note">
-                    do zapłaty dostawcom: @s.PayablesCount @Faktur(s.PayablesCount)
-                    @if (s.PayablesOverdueCount > 0) { <span>· po terminie @Format.Money(s.PayablesOverdue)</span> }
-                </span>
-            </div>
-        </div>
+            <MudItem xs="12" sm="6" lg="3">
+                <MudPaper Elevation="1" Class="pa-4">
+                    <div class="stat-label">Należności</div>
+                    <a class="stat-value" href="faktury?payment=Unpaid" data-testid="receivables">@Format.Money(s.ReceivablesTotal)</a>
+                    <MudText Typo="Typo.caption" Color="@(s.ReceivablesOverdueCount > 0 ? Color.Error : Color.Secondary)">
+                        @s.ReceivablesCount @Faktur(s.ReceivablesCount)@(s.ReceivablesOverdueCount > 0 ? $", po terminie {Format.Money(s.ReceivablesOverdue)}" : "")
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" lg="3">
+                <MudPaper Elevation="1" Class="pa-4">
+                    <div class="stat-label">Zobowiązania</div>
+                    <a class="stat-value" href="faktury-otrzymane?payment=Unpaid" data-testid="payables">@Format.Money(s.PayablesTotal)</a>
+                    <MudText Typo="Typo.caption" Color="@(s.PayablesOverdueCount > 0 ? Color.Error : Color.Secondary)">
+                        @s.PayablesCount @Faktur(s.PayablesCount)@(s.PayablesOverdueCount > 0 ? $", po terminie {Format.Money(s.PayablesOverdue)}" : "")
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
     }
 
-    @if (dashboard is { } d)
-    {
-        <div class="dash-grid">
-            <section class="surface dash-wide p-4" aria-labelledby="chart-h">
-                <h2 id="chart-h" class="section-title">Sprzedaż i koszty netto</h2>
-                <p class="small muted mb-3">Ostatnie 12 miesięcy. Sprzedaż: faktury przekazane do KSeF (z korektami). Koszty: faktury otrzymane z KSeF. Kwoty w PLN.</p>
-                <MonthlyChart Months="d.Months" />
-            </section>
-            <div class="dash-narrow d-flex flex-column gap-3">
-                <section class="surface p-4" aria-labelledby="aging-h">
-                    <h2 id="aging-h" class="section-title mb-3">Należności według terminu</h2>
+    <MudGrid Spacing="3" Class="mt-0">
+        @* Do zrobienia: aplikacja podpowiada następny krok (D50) *@
+        <MudItem xs="12" lg="8">
+            <MudPaper Elevation="1" Class="pa-4" data-testid="todo">
+                <div class="paper-title">
+                    <MudText Typo="Typo.h6" HtmlTag="h2">Do zrobienia</MudText>
+                    @if (todos.Count > 0)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@todos.Count @Spraw(todos.Count)</MudText>
+                    }
+                </div>
+                @if (todos.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Wszystko załatwione - brak szkiców, odrzuconych faktur i zaległości.</MudText>
+                }
+                else
+                {
+                    <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="todo-table">
+                        <tbody>
+                            @foreach (var t in todos)
+                            {
+                                <tr>
+                                    <td style="width:2.5rem"><MudIcon Icon="@t.Icon" Color="@t.Color" Size="Size.Small" /></td>
+                                    <td>
+                                        <b>@t.Title</b>
+                                        <span class="cell-sub2">@t.Detail</span>
+                                    </td>
+                                    <td class="num">
+                                        <MudButton Href="@t.Href" Size="Size.Small" Variant="@(t.Primary ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" DropShadow="false">@t.Action</MudButton>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" lg="4">
+            <MudPaper Elevation="1" Class="pa-4" data-testid="ksef-card">
+                <div class="paper-title">
+                    <MudText Typo="Typo.h6" HtmlTag="h2">KSeF</MudText>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">środowisko testowe</MudChip>
+                </div>
+                <MudSimpleTable Dense="true" Elevation="0">
+                    <tbody>
+                        <tr>
+                            <td>Token</td>
+                            <td class="num">
+                                @if (company.HasKsefToken)
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Success">aktywny</MudText>
+                                }
+                                else
+                                {
+                                    <MudLink Href="firma" Color="Color.Error" Typo="Typo.body2">brak - skonfiguruj</MudLink>
+                                }
+                            </td>
+                        </tr>
+                        <tr><td>Ostatnie pobranie</td><td class="num">@(sync?.LastSyncAt is null ? "—" : Format.DateTime(sync.LastSyncAt))</td></tr>
+                        @foreach (var (label, status, count) in counters)
+                        {
+                            <tr><td>@label</td><td class="num"><MudLink Href="@($"faktury?status={status}")" Typo="Typo.body2">@count</MudLink></td></tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+
+        @if (dashboard is { } d)
+        {
+            <MudItem xs="12" lg="8">
+                <MudPaper Elevation="1" Class="pa-4">
+                    <MudText Typo="Typo.h6" HtmlTag="h2">Sprzedaż i koszty netto</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-3">Ostatnie 12 miesięcy, kwoty w PLN. Sprzedaż: faktury przekazane do KSeF (z korektami). Koszty: faktury otrzymane z KSeF.</MudText>
+                    <MonthlyChart Months="d.Months" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" lg="4">
+                <MudPaper Elevation="1" Class="pa-4 mb-3">
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Należności według terminu</MudText>
                     <BarList TestId="aging" Items="@(d.ReceivablesAging.Select(a => new BarList.Item(a.Label, a.Amount,
                         a.Count == 0 ? null : $"{a.Count} {Faktur(a.Count)}")).ToList())" />
-                    <a class="small fw-semibold d-inline-block mt-3" href="faktury?payment=Unpaid">Zobacz nieopłacone faktury →</a>
-                </section>
-                <section class="surface p-4" aria-labelledby="top-h">
-                    <h2 id="top-h" class="section-title mb-3">Najwięksi nabywcy <span class="muted fw-normal small">(12 miesięcy, netto)</span></h2>
+                    <MudLink Href="faktury?payment=Unpaid" Typo="Typo.body2" Class="d-inline-block mt-3">Nieopłacone faktury</MudLink>
+                </MudPaper>
+                <MudPaper Elevation="1" Class="pa-4">
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Najwięksi nabywcy</MudText>
                     @if (d.TopCustomers.Count == 0)
                     {
-                        <p class="small muted mb-0">Brak sprzedaży w tym okresie.</p>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Brak sprzedaży w tym okresie.</MudText>
                     }
                     else
                     {
                         <BarList TestId="top-customers" Items="@(d.TopCustomers.Select(c => new BarList.Item(c.Name, c.SalesNet,
                             $"{c.Count} {Faktur(c.Count)}", $"faktury?q={Uri.EscapeDataString(c.Nip ?? c.Name)}")).ToList())" />
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">12 miesięcy, kwoty netto</MudText>
                     }
-                </section>
-            </div>
-        </div>
-    }
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
 }
 
 @code {
-    private sealed record Todo(string Icon, string IconCss, string Title, string Detail, string Action, string Href, bool Primary = false);
+    private sealed record Todo(string Icon, Color Color, string Title, string Detail, string Action, string Href, bool Primary = false);
 
     private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
 
@@ -200,7 +190,6 @@ else
     private DashboardDto? dashboard;
     private ReceivedSyncStatusDto? sync;
     private MonthlyTotalsDto? current, previous;
-    private IReadOnlyList<decimal> salesTrend = [], costsTrend = [];
     private List<(string label, InvoiceStatus status, int count)> counters = [];
     private readonly List<Todo> todos = [];
 
@@ -236,9 +225,7 @@ else
             {
                 current = d.Months[^1];
                 previous = d.Months.Count > 1 ? d.Months[^2] : null;
-                salesTrend = d.Months.TakeLast(7).Select(m => m.SalesNet).ToList();
-                costsTrend = d.Months.TakeLast(7).Select(m => m.CostsNet).ToList();
-            }
+                                            }
             BuildTodos();
         }
 
@@ -252,15 +239,15 @@ else
         var rejected = Count(InvoiceStatus.Rejected);
 
         if (!company!.HasKsefToken && Ctx.IsOwner)
-            todos.Add(new("key", "icon-warning", "Połącz firmę z KSeF", "Bez tokenu KSeF nie wyślesz faktur ani nie pobierzesz faktur kosztowych.", "Skonfiguruj", "firma", true));
+            todos.Add(new(Icons.Material.Outlined.Key, Color.Warning, "Połącz firmę z KSeF", "Bez tokenu KSeF nie wyślesz faktur ani nie pobierzesz faktur kosztowych.", "Skonfiguruj", "firma", true));
         if (drafts > 0 && Ctx.CanIssue)
-            todos.Add(new("send", "icon-primary", $"{drafts} {Szkic(drafts)} do wysłania do KSeF", "Sprawdź szkice i wyślij je jednym kliknięciem.", "Przejrzyj", "faktury?status=Draft", true));
+            todos.Add(new(Icons.Material.Outlined.Send, Color.Primary, $"{drafts} {Szkic(drafts)} do wysłania do KSeF", "Sprawdź szkice i wyślij je jednym kliknięciem.", "Przejrzyj", "faktury?status=Draft", true));
         if (rejected > 0 && Ctx.CanIssue)
-            todos.Add(new("alert", "icon-danger", $"{rejected} {Faktur(rejected)} {(rejected == 1 ? "odrzucona" : "odrzucone")} przez KSeF", "Popraw dane wskazane w komunikacie KSeF i wyślij ponownie.", "Popraw", "faktury?status=Rejected"));
+            todos.Add(new(Icons.Material.Outlined.ErrorOutline, Color.Error, $"{rejected} {Faktur(rejected)} {(rejected == 1 ? "odrzucona" : "odrzucone")} przez KSeF", "Popraw dane wskazane w komunikacie KSeF i wyślij ponownie.", "Popraw", "faktury?status=Rejected"));
         if (payments is { ReceivablesOverdueCount: > 0 } p)
-            todos.Add(new("clock", "icon-danger", $"{p.ReceivablesOverdueCount} {Faktur(p.ReceivablesOverdueCount)} po terminie", $"Nabywcy zalegają z {Format.Money(p.ReceivablesOverdue)} - wyślij przypomnienie.", "Zobacz", "faktury?payment=Overdue"));
+            todos.Add(new(Icons.Material.Outlined.Schedule, Color.Error, $"{p.ReceivablesOverdueCount} {Faktur(p.ReceivablesOverdueCount)} po terminie", $"Nabywcy zalegają z {Format.Money(p.ReceivablesOverdue)} - wyślij przypomnienie.", "Zobacz", "faktury?payment=Overdue"));
         if (payments is { PayablesOverdueCount: > 0 } q)
-            todos.Add(new("wallet", "icon-warning", $"Faktury kosztowe po terminie: {q.PayablesOverdueCount}", $"Do zapłaty dostawcom {Format.Money(q.PayablesOverdue)}.", "Zobacz", "faktury-otrzymane?payment=Overdue"));
+            todos.Add(new(Icons.Material.Outlined.AccountBalanceWallet, Color.Warning, $"Faktury kosztowe po terminie: {q.PayablesOverdueCount}", $"Do zapłaty dostawcom {Format.Money(q.PayablesOverdue)}.", "Zobacz", "faktury-otrzymane?payment=Overdue"));
     }
 
     private static string MonthName(MonthlyTotalsDto m) => Pl.DateTimeFormat.GetMonthName(m.Month);

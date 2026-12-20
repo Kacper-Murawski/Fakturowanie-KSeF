@@ -1,0 +1,166 @@
+/* =====================================================================================
+   Fakturowanie KSeF - warstwa MudBlazor (D60)
+   Komponenty Material Design z biblioteki MudBlazor. Ten plik:
+   1) wczytuje Roboto lokalnie (CSP nie dopuszcza zewnętrznych czcionek),
+   2) przestawia tokeny Bootstrapa (strony jeszcze nieprzeniesione) na kolory i kształty motywu MudBlazor,
+   3) dodaje kilka klas układu, których MudBlazor nie ma (pasek wyszukiwania, menu, strona logowania).
+   ===================================================================================== */
+
+/* Roboto (Apache 2.0, fonts/Roboto-LICENSE.txt) */
+@font-face { font-family: 'Roboto'; font-style: normal; font-display: swap; font-weight: 400; src: url('../fonts/roboto-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Roboto'; font-style: normal; font-display: swap; font-weight: 400; src: url('../fonts/roboto-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Roboto'; font-style: normal; font-display: swap; font-weight: 500; src: url('../fonts/roboto-latin-ext-500-normal.woff2') format('woff2'); unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Roboto'; font-style: normal; font-display: swap; font-weight: 500; src: url('../fonts/roboto-latin-500-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Roboto'; font-style: normal; font-display: swap; font-weight: 700; src: url('../fonts/roboto-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Roboto'; font-style: normal; font-display: swap; font-weight: 700; src: url('../fonts/roboto-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* ---------------- Tokeny Bootstrapa zgodne z motywem MudBlazor ---------------- */
+:root:not([data-bs-theme=dark]) {
+    --app-primary: #1d4f91;
+    --app-primary-hover: #163d70;
+    --app-primary-text: #1d4f91;
+    --app-soft: #e8eef7;
+    --app-soft-border: #c9d6ea;
+    --app-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 1px 1px rgba(0, 0, 0, .06);
+    --app-shadow-sm: 0 1px 2px rgba(0, 0, 0, .10);
+    --viz-series-1: #1d4f91;
+    --viz-series-2: #e07b00;
+    --bs-body-font-family: 'Roboto', system-ui, 'Segoe UI', Arial, sans-serif;
+    --bs-body-font-size: .875rem;
+    --bs-body-bg: #f4f5f7;
+    --bs-body-bg-rgb: 244, 245, 247;
+    --bs-body-color: rgba(0, 0, 0, .87);
+    --bs-border-color: rgba(0, 0, 0, .12);
+    --bs-primary: #1d4f91;
+    --bs-primary-rgb: 29, 79, 145;
+    --bs-link-color: #1d4f91;
+    --bs-link-color-rgb: 29, 79, 145;
+    --bs-link-hover-color: #163d70;
+    --bs-link-hover-color-rgb: 22, 61, 112;
+    --bs-primary-text-emphasis: #163d70;
+    --bs-primary-bg-subtle: #e8eef7;
+    --bs-primary-border-subtle: #c9d6ea;
+    --bs-border-radius: 4px;
+    --bs-border-radius-sm: 3px;
+    --bs-border-radius-lg: 6px;
+    --bs-focus-ring-color: rgba(29, 79, 145, .25);
+}
+
+[data-bs-theme=dark] {
+    --app-primary: #7aa7e6;
+    --app-primary-hover: #a3c3ef;
+    --app-on-primary: #0d1b2e;
+    --app-primary-text: #7aa7e6;
+    --app-soft: rgba(122, 167, 230, .10);
+    --app-soft-border: rgba(122, 167, 230, .25);
+    --app-surface: #1b232e;
+    --app-surface-2: #202a36;
+    --app-input-bg: #161d27;
+    --viz-series-1: #5b8fd6;
+    --viz-series-2: #d2771f;
+    --viz-surface: #1b232e;
+    --bs-body-bg: #121820;
+    --bs-body-bg-rgb: 18, 24, 32;
+    --bs-primary: #7aa7e6;
+    --bs-primary-rgb: 122, 167, 230;
+    --bs-link-color: #7aa7e6;
+    --bs-link-color-rgb: 122, 167, 230;
+    --bs-link-hover-color: #a3c3ef;
+    --bs-link-hover-color-rgb: 163, 195, 239;
+    --bs-primary-text-emphasis: #a3c3ef;
+    --bs-primary-bg-subtle: rgba(122, 167, 230, .10);
+    --bs-primary-border-subtle: rgba(122, 167, 230, .25);
+    --bs-focus-ring-color: rgba(122, 167, 230, .3);
+}
+
+html, body { font-family: var(--bs-body-font-family); background-color: var(--bs-body-bg); }
+
+/* Strony jeszcze w Bootstrapie: karty jak MudPaper (cień Material zamiast obramowania z dużym zaokrągleniem) */
+.surface, .table-card, .todo { border-radius: 4px !important; }
+
+/* ---------------- Górny pasek ---------------- */
+.app-bar .mud-toolbar { gap: .25rem; }
+.app-bar-brand { display: inline-flex; align-items: center; color: inherit !important; text-decoration: none; font-size: 1.125rem; font-weight: 500; white-space: nowrap; margin-right: 1.5rem; }
+.app-bar-search { display: flex; align-items: center; gap: .5rem; flex: 0 1 26rem; min-width: 0; padding: 0 .75rem; height: 36px;
+    border-radius: 4px; background: rgba(255, 255, 255, .15); color: inherit; }
+.app-bar-search:focus-within { background: rgba(255, 255, 255, .25); }
+.app-bar-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.app-bar-search input::placeholder { color: rgba(255, 255, 255, .75); }
+.app-bar-user .mud-button-label { text-transform: none; }
+@media (max-width: 959.98px) {
+    .app-bar-search { display: none; }
+    .app-bar-brand span { display: none; }
+}
+
+/* ---------------- Menu boczne ---------------- */
+.app-drawer { display: flex; flex-direction: column; border-right: 1px solid var(--mud-palette-lines-default); }
+.app-drawer .mud-drawer-content { display: flex; flex-direction: column; height: 100%; }
+.app-nav-wrap { flex: 1; overflow-y: auto; }
+.side-nav-label { display: block; padding: 1rem 1rem .25rem; color: var(--mud-palette-text-secondary); line-height: 1.5 !important; }
+.app-drawer-company { padding: .75rem 1rem; border-top: 1px solid var(--mud-palette-lines-default); }
+.app-drawer-company b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------- Treść ---------------- */
+.app-page { padding: 1.5rem 1.5rem 2.5rem; max-width: 1440px; min-width: 0; overflow-x: clip; }
+.invoice-table, .invoice-table .mud-table-container { max-width: 100%; }
+@media (max-width: 599.98px) { .app-page { padding: 1rem 1rem 5.5rem; } }
+
+/* Nagłówek strony: tytuł po lewej, akcje po prawej */
+.mud-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-bottom: 1.25rem; }
+.mud-page-head h1 { margin: 0; }
+.mud-page-head .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Etykiety sekcji w kartach */
+.paper-title { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .75rem; }
+
+/* Tabela danych: kwoty wyrównane do prawej, cyfry o stałej szerokości */
+.num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mud-table-row.clickable { cursor: pointer; }
+.cell-sub2 { display: block; color: var(--mud-palette-text-secondary); font-size: .75rem; }
+
+/* Kafelki z liczbami na pulpicie */
+.stat-label { color: var(--mud-palette-text-secondary); font-size: .8125rem; }
+.stat-value { font-size: 1.5rem; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--mud-palette-text-primary); text-decoration: none; display: block; }
+a.stat-value:hover { text-decoration: underline; }
+
+/* ---------------- Logowanie i rejestracja ---------------- */
+.auth-page { display: flex; flex-direction: column; align-items: center; padding: 3rem 1rem 2rem; min-height: calc(100vh - 64px); }
+.auth-page > .mud-paper { width: 100%; max-width: 420px; }
+.auth-footnote { margin-top: 1.5rem; max-width: 420px; text-align: center; color: var(--mud-palette-text-secondary); font-size: .75rem; }
+
+/* Pola formularza w tabeli pozycji - bez dodatkowego odstępu nad polem */
+.items-table .mud-input-control { margin-top: 0 !important; }
+.items-table td { vertical-align: top; }
+.items-table .mud-input.mud-input-outlined input { padding-top: 8.5px; padding-bottom: 8.5px; }
+
+/* Pasek nad tabelą: zakładki statusu, a pod nimi (lub obok na szerokim ekranie) filtry */
+.list-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
+.list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.list-filters .mud-input-control { margin-top: 0 !important; flex: 0 0 auto; }
+.invoice-table .row-link { font-weight: 500; color: var(--mud-palette-primary); text-decoration: none; }
+.invoice-table .row-link:hover { text-decoration: underline; }
+
+/* Formularz faktury: podsumowanie przyklejone przy przewijaniu na szerokim ekranie */
+@media (min-width: 1280px) { .form-summary { position: sticky; top: 72px; } }
+.summary-table th, .summary-table td { padding-left: 0 !important; padding-right: .5rem !important; }
+.items-table th { white-space: nowrap; }
+.items-table td { padding: 6px 4px !important; }
+.vat-lookup-btn { height: 40px; margin-top: 4px; white-space: nowrap; }
+
+/* Grupa przycisków jako przełącznik (status faktur, rodzaj dokumentu): wybrany przycisk wypełniony kolorem przewodnim */
+.mud-button-group-root .mud-button-root.active,
+.mud-button-group-root .mud-button-root[aria-pressed=true] { background-color: var(--mud-palette-primary) !important; color: var(--mud-palette-primary-text) !important; }
+.mud-button-group-root .mud-button-root.active .mud-button-label,
+.mud-button-group-root .mud-button-root[aria-pressed=true] .mud-button-label { color: var(--mud-palette-primary-text) !important; }
+
+/* Telefon: filtry listy jeden pod drugim na całą szerokość (bez poziomego przewijania strony) */
+.list-filters .f-search { width: 17rem; }
+.list-filters .f-payment { width: 10rem; }
+.list-filters .f-date { width: 10.5rem; }
+.invoice-table .mud-table-container { overflow-x: auto; }
+@media (max-width: 599.98px) {
+    .list-filters, .list-filters > *, .list-filters .f-search, .list-filters .f-payment, .list-filters .f-date { width: 100%; }
+    .list-toolbar .mud-button-group-root { flex-wrap: wrap; }
+    .mud-page-head .actions { width: 100%; }
+}
+.items-table .sel-vat { min-width: 7.5rem; }

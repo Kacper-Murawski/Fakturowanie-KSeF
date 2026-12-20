@@ -6,75 +6,67 @@
 
 <PageTitle>Logowanie - Fakturowanie KSeF</PageTitle>
 
-<div class="auth-card">
-    <h1 class="h3 mb-1">Logowanie</h1>
-    <p class="muted mb-4">Witaj ponownie! Zaloguj się, aby wystawiać i odbierać faktury w KSeF.</p>
+<MudPaper Elevation="2" Class="pa-6">
+    <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-1">Logowanie</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">Zaloguj się, aby wystawiać i odbierać faktury w KSeF.</MudText>
 
     <EditForm Model="model" OnValidSubmit="LoginAsync" FormName="login">
         <DataAnnotationsValidator />
 
         @if (error is not null)
         {
-            <div class="alert alert-danger" role="alert">
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3 alert-danger">
                 @error
                 @if (emailNotConfirmed)
                 {
                     <div class="mt-2">
-                        <button type="button" class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="ResendAsync">Wyślij link ponownie</button>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Disabled="busy" OnClick="ResendAsync">Wyślij link ponownie</MudButton>
                     </div>
                 }
-            </div>
+            </MudAlert>
         }
         @if (resent)
         {
-            <div class="alert alert-success small" role="status">Jeśli konto wymaga potwierdzenia, wysłaliśmy nowy link - sprawdź skrzynkę.</div>
+            <MudAlert Severity="Severity.Success" Dense="true" Class="mb-3 alert-success">Jeśli konto wymaga potwierdzenia, wysłaliśmy nowy link - sprawdź skrzynkę.</MudAlert>
         }
 
         @if (!twoFactor)
         {
-        <div class="mb-3">
-            <label class="form-label" for="email">E-mail</label>
-            <InputText id="email" type="email" class="form-control" @bind-Value="model.Email" autocomplete="username" />
-            <ValidationMessage For="() => model.Email" />
-        </div>
-        <div class="mb-3">
-            <label class="form-label" for="password">Hasło</label>
-            <InputText id="password" type="password" class="form-control" @bind-Value="model.Password" autocomplete="current-password" />
-            <ValidationMessage For="() => model.Password" />
-            <div class="text-end mt-1"><a class="small" href="nie-pamietam-hasla">Nie pamiętasz hasła?</a></div>
-        </div>
+            <MudTextField @bind-Value="model.Email" For="() => model.Email" InputId="email" Label="E-mail" InputType="InputType.Email"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" autocomplete="username" Class="mb-3" />
+            <MudTextField @bind-Value="model.Password" For="() => model.Password" InputId="password" Label="Hasło" InputType="InputType.Password"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" autocomplete="current-password" />
+            <div class="d-flex justify-end mt-1 mb-4">
+                <MudLink Href="nie-pamietam-hasla" Typo="Typo.body2">Nie pamiętasz hasła?</MudLink>
+            </div>
         }
         else
         {
-            <p class="small">Logowanie dwuskładnikowe jest włączone dla tego konta.</p>
+            <MudText Typo="Typo.body2" Class="mb-3">Logowanie dwuskładnikowe jest włączone dla tego konta.</MudText>
             @if (!useRecovery)
             {
-                <div class="mb-3">
-                    <label class="form-label" for="two-factor-code">Kod z aplikacji uwierzytelniającej</label>
-                    <input id="two-factor-code" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
-                           @bind="code" @bind:event="oninput" />
-                </div>
-                <button type="button" class="btn btn-link btn-sm p-0 mb-3" @onclick="() => { useRecovery = true; code = null; }">
+                <MudTextField @bind-Value="code" InputId="two-factor-code" Label="Kod z aplikacji uwierzytelniającej" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" Immediate="true" MaxLength="7" autocomplete="one-time-code" InputMode="InputMode.numeric" />
+                <MudButton Variant="Variant.Text" Size="Size.Small" Class="my-2 px-0" OnClick="() => { useRecovery = true; code = null; }">
                     Nie mam dostępu do telefonu - użyj kodu odzyskiwania
-                </button>
+                </MudButton>
             }
             else
             {
-                <div class="mb-3">
-                    <label class="form-label" for="recovery-code">Kod odzyskiwania</label>
-                    <input id="recovery-code" class="form-control" autocomplete="off" maxlength="20" @bind="code" @bind:event="oninput" />
-                    <div class="form-text">Każdy kod odzyskiwania działa tylko raz.</div>
-                </div>
+                <MudTextField @bind-Value="code" InputId="recovery-code" Label="Kod odzyskiwania" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Immediate="true" MaxLength="20" autocomplete="off" HelperText="Każdy kod odzyskiwania działa tylko raz." Class="mb-3" />
             }
         }
 
-        <button type="submit" class="btn btn-primary w-100" disabled="@busy">
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+                   Disabled="busy" DropShadow="false">
             @(busy ? "Logowanie…" : "Zaloguj się")
-        </button>
+        </MudButton>
     </EditForm>
 
-    <p class="mt-4 mb-0 text-center">Nie masz konta? <a class="fw-semibold" href="register">Zarejestruj się</a></p>
-</div>
+    <MudDivider Class="my-5" />
+    <MudText Typo="Typo.body2" Align="Align.Center">Nie masz konta? <MudLink Href="register" Typo="Typo.body2"><b>Zarejestruj się</b></MudLink></MudText>
+</MudPaper>
 
 @code {
     [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
