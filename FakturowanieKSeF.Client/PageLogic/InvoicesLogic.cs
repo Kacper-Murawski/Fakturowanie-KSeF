@@ -26,6 +26,7 @@ public abstract class InvoicesLogic : ComponentBase
     [Inject] protected ApiClient Api { get; set; } = default!;
     [Inject] protected NavigationManager Navigation { get; set; } = default!;
     [Inject] protected CompanyContext Ctx { get; set; } = default!;
+    [Inject] protected IJSRuntime JS { get; set; } = default!;
 
     protected override async Task OnInitializedAsync() => await Ctx.EnsureLoadedAsync();
 
@@ -69,6 +70,72 @@ public abstract class InvoicesLogic : ComponentBase
         var result = await Api.GetAsync<PagedResult<InvoiceListItemDto>>($"api/invoices?{string.Join('&', query)}");
         problem = result.Problem;
         data = result.Value ?? new PagedResult<InvoiceListItemDto>([], 0, 1, 20);
+        // Zaznaczenie dotyczy tylko widocznej strony listy
+        selected = data.Items.Where(i => selected.Any(s => s.Id == i.Id)).ToHashSet();
+    }
+
+    // ---------------- Szata księgowa (D61): zaznaczanie wierszy i akcje paska narzędzi ----------------
+
+    protected HashSet<InvoiceListItemDto> selected = [];
+    protected bool sending;
+    protected string? bulkMessage;
+
+    /// <summary>Jedna zaznaczona faktura (akcje na pojedynczym dokumencie: PDF, korekta, podobna).</summary>
+    protected InvoiceListItemDto? Single => selected.Count == 1 ? selected.First() : null;
+
+    /// <summary>Zaznaczone faktury, które można wysłać do KSeF: szkice i odrzucone (bez proform), tak jak na stronie faktury.</summary>
+    protected List<InvoiceListItemDto> Sendable => selected
+        .Where(i => i.Kind != InvoiceKind.Proforma && i.Status is InvoiceStatus.Draft or InvoiceStatus.Rejected)
+        .OrderBy(i => i.IssueDate).ThenBy(i => i.Id).ToList();
+
+    protected bool CanCorrect => Single is { Kind: InvoiceKind.Vat, Status: InvoiceStatus.Accepted };
+
+    protected bool CanCopy => Single is { Kind: InvoiceKind.Vat };
+
+    /// <summary>Suma brutto zaznaczonych osobno dla każdej waluty (kwot w różnych walutach się nie sumuje).</summary>
+    protected IEnumerable<(string Currency, decimal Gross)> SelectedTotals => selected
+        .GroupBy(i => i.Currency).OrderBy(g => g.Key == "PLN" ? 0 : 1).ThenBy(g => g.Key)
+        .Select(g => (g.Key, g.Sum(i => i.TotalGross)));
+
+    protected void OnSelectionChanged(HashSet<InvoiceListItemDto> items)
+    {
+        selected = items;
+        bulkMessage = null;
+    }
+
+    /// <summary>
+    /// Wysyłka zaznaczonych do KSeF - po kolei, każda przez ten sam endpoint co na stronie faktury
+    /// (z wersją rekordu, więc faktura zmieniona w międzyczasie nie zostanie wysłana w starej postaci).
+    /// </summary>
+    protected async Task SendSelectedAsync()
+    {
+        var items = Sendable;
+        if (items.Count == 0) return;
+        var question = items.Count == 1
+            ? $"Wysłać fakturę {items[0].Number} do KSeF (środowisko testowe)? Po przyjęciu nie będzie można jej zmienić."
+            : $"Wysłać {items.Count} faktury do KSeF (środowisko testowe)? Po przyjęciu nie będzie można ich zmienić.";
+        if (!await JS.InvokeAsync<bool>("confirm", question)) return;
+
+        sending = true;
+        problem = null;
+        var sent = 0;
+        foreach (var item in items)
+        {
+            var invoice = await Api.GetAsync<InvoiceDto>($"api/invoices/{item.Id}");
+            var result = invoice.Value is { } i
+                ? await Api.PostAsync<InvoiceDto>($"api/invoices/{item.Id}/send", new SendInvoiceRequest { Version = i.Version })
+                : new ApiResult<InvoiceDto> { Problem = invoice.Problem };
+            if (result.Value is not null) sent++;
+            else
+            {
+                problem = result.Problem;
+                break;
+            }
+        }
+        sending = false;
+        bulkMessage = sent > 0 ? $"Wysłano do KSeF: {sent} z {items.Count}. Status zaktualizuje się po odpowiedzi KSeF." : null;
+        selected = [];
+        await LoadAsync();
     }
 
     protected Task OnSearchChanged(string? value)

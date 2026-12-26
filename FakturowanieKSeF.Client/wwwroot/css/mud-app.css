@@ -189,3 +189,57 @@ a.stat-value:hover { text-decoration: underline; }
     .mud-page-head .actions { width: 100%; }
 }
 .items-table .sel-vat { min-width: 7.5rem; }
+
+/* ---------------- Szata księgowa (D61): pasek narzędzi, filtry, gęsta tabela, pasek stanu ---------------- */
+.ks-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: .25rem 0 .5rem; }
+.ks-title { margin: 0 .75rem 0 0 !important; font-size: 1rem !important; font-weight: 600 !important; }
+.ks-toolbar-sep { width: 1px; height: 22px; background: var(--mud-palette-lines-default); margin: 0 .25rem; }
+.ks-toolbar .mud-button-root { text-transform: none; }
+.ks-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .5rem .75rem; margin-bottom: .5rem;
+    background: var(--mud-palette-surface); border: 1px solid var(--mud-palette-lines-default); border-radius: 3px; }
+.ks-filters .mud-input-control { margin-top: 0 !important; flex: 0 0 auto; }
+.ks-filters .f-search { width: 20rem; margin-left: auto; }
+.ks-filters .f-payment { width: 10rem; }
+.ks-filters .f-date { width: 10.5rem; }
+
+.ks-grid { background: var(--mud-palette-surface); border: 1px solid var(--mud-palette-lines-default); border-radius: 3px 3px 0 0; overflow: hidden; }
+.ks-table .mud-table-head .mud-table-cell { background: var(--mud-palette-background-gray); font-weight: 600; font-size: .75rem;
+    color: var(--mud-palette-text-secondary); white-space: nowrap; border-right: 1px solid var(--mud-palette-lines-default); }
+.ks-table .mud-table-cell { font-size: .8125rem; padding: 5px 8px !important; }
+.ks-table .mud-table-cell:first-child { padding-left: 12px !important; }
+@media (min-width: 600px) { .ks-table td[data-label=Kontrahent] { min-width: 15rem; } }
+.ks-table .nowrap { white-space: nowrap; }
+.ks-table .row-link { font-weight: 500; }
+.ks-overdue { color: var(--mud-palette-error) !important; font-weight: 600; }
+
+.ks-tag { display: inline-block; margin-left: .35rem; padding: 0 .35rem; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 2px;
+    font-size: .6875rem; line-height: 1.25rem; color: var(--mud-palette-text-secondary); vertical-align: middle; }
+.ks-tag-kor { border-color: var(--mud-palette-warning); color: var(--mud-palette-warning-darken); }
+
+/* Status: kropka w kolorze + tekst (kolor nigdy nie jest jedyną informacją) */
+.ks-status { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; font-size: .8125rem; }
+.ks-status::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.ks-status-ok { color: var(--mud-palette-success-darken); }
+.ks-status-warn { color: var(--mud-palette-warning-darken); }
+.ks-status-error { color: var(--mud-palette-error-darken); font-weight: 500; }
+.ks-status-info { color: var(--mud-palette-info-darken); }
+.ks-status-muted { color: var(--mud-palette-text-secondary); }
+.ks-status-muted::before { background: transparent; border: 1.5px solid currentColor; }
+[data-bs-theme=dark] .ks-status-ok { color: var(--mud-palette-success-lighten); }
+[data-bs-theme=dark] .ks-status-warn { color: var(--mud-palette-warning-lighten); }
+[data-bs-theme=dark] .ks-status-error { color: var(--mud-palette-error-lighten); }
+[data-bs-theme=dark] .ks-status-info { color: var(--mud-palette-info-lighten); }
+
+.ks-statusbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; padding: .25rem .75rem; font-size: .75rem;
+    color: var(--mud-palette-text-secondary); background: var(--mud-palette-background-gray);
+    border: 1px solid var(--mud-palette-lines-default); border-top: 0; border-radius: 0 0 3px 3px; }
+.ks-statusbar b { color: var(--mud-palette-text-primary); }
+.ks-pager { margin-left: auto; display: flex; gap: .25rem; }
+
+@media (max-width: 599.98px) {
+    .ks-bulk, .ks-toolbar-sep { display: none !important; }
+    .ks-filters, .ks-filters > *, .ks-filters .f-search, .ks-filters .f-payment, .ks-filters .f-date { width: 100%; margin-left: 0; }
+    .ks-filters .mud-button-group-root { flex-wrap: wrap; }
+    .ks-pager { margin-left: 0; }
+}
+@media (max-width: 599.98px) { .ks-filters .mud-picker, .ks-filters .mud-picker .mud-input-control { width: 100%; } }

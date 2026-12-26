@@ -52,7 +52,9 @@ public static class AppTheme
             TextPrimary = "#e6edf0",
             TextSecondary = "rgba(230,237,240,0.65)",
             LinesDefault = "rgba(255,255,255,0.12)",
-            TableLines = "rgba(255,255,255,0.10)"
+            TableLines = "rgba(255,255,255,0.10)",
+            TableStriped = "rgba(255,255,255,0.025)",
+            TableHover = "rgba(255,255,255,0.05)"
         },
         LayoutProperties = new LayoutProperties
         {

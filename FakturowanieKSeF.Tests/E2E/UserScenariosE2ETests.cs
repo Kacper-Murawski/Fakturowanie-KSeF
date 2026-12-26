@@ -518,7 +518,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await Expect(page.Locator("[data-testid=payment-panel] [data-testid=remaining]")).ToContainTextAsync("984,00");
 
         await page.GotoAsync("/faktury");
-        await Expect(page.Locator("tbody .mud-chip:has-text('KOR')")).ToHaveCountAsync(1);
+        await Expect(page.Locator("tbody .ks-tag:has-text('KOR')")).ToHaveCountAsync(1);
     }
 
     [E2EFact]
@@ -994,7 +994,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await Expect(page.Locator("text=Wystaw fakturę VAT")).ToHaveCountAsync(0);
 
         await page.ClickAsync("nav >> text=Faktury");
-        await Expect(page.Locator("tbody .mud-chip[title^='Faktura proforma']")).ToHaveCountAsync(1);
+        await Expect(page.Locator("tbody .ks-tag[title^='Faktura proforma']")).ToHaveCountAsync(1);
     }
 
     [E2EFact]
@@ -1051,7 +1051,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await page.ClickAsync("button:has-text('Pobierz z KSeF wystawione poza aplikacją')");
         await Expect(page.Locator("[data-testid=import-result]")).ToContainTextAsync("Pobrano faktury wystawione poza aplikacją: 1");
         await Expect(page.Locator("tbody")).ToContainTextAsync("STARY-PROGRAM/7/2026");
-        await Expect(page.Locator("tbody .mud-chip:has-text('spoza aplikacji')")).ToHaveCountAsync(1);
+        await Expect(page.Locator("tbody .ks-tag:has-text('spoza aplikacji')")).ToHaveCountAsync(1);
         await E2EFixture.ScreenshotAsync(page, "34-import-sprzedazy-z-ksef");
 
         await page.ClickAsync("tbody a:has-text('STARY-PROGRAM/7/2026')");
@@ -1223,6 +1223,14 @@ public class UserScenariosE2ETests(E2EFixture fx)
         await page.WaitForURLAsync(new Regex("/faktury\\?status=Draft$"));
         await Expect(page.Locator("[data-testid=status-tabs] button.active")).ToHaveTextAsync("Szkice");
         await Expect(page.Locator("tbody")).ToContainTextAsync("Nabywca Pulpitu");
+
+        // Szata księgowa (D61): zaznaczenie wiersza - suma zaznaczonych w pasku stanu, akcje paska narzędzi
+        await Expect(page.Locator("[data-testid=send-selected]")).ToBeDisabledAsync();
+        await page.Locator(".ks-table tbody tr .mud-checkbox").First.ClickAsync();
+        await Expect(page.Locator("[data-testid=selection-summary]")).ToContainTextAsync("Zaznaczono: 1");
+        await Expect(page.Locator("[data-testid=selection-summary]")).ToContainTextAsync("123,00 PLN");
+        await Expect(page.Locator("[data-testid=send-selected]")).ToBeEnabledAsync();
+        await Expect(page.Locator(".ks-toolbar a:has-text('PDF')")).ToHaveAttributeAsync("href", new Regex("^api/invoices/\\d+/pdf$"));
 
         // Telefon: wiersz tabeli jako karta (bez nagłówka tabeli i bez poziomego przewijania strony)
         await page.SetViewportSizeAsync(390, 844);
