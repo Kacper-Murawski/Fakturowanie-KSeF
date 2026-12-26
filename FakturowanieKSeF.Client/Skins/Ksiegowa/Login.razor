@@ -1,0 +1,65 @@
+@inherits LoginLogic
+
+<PageTitle>Logowanie - Fakturowanie KSeF</PageTitle>
+
+<MudPaper Elevation="2" Class="pa-6">
+    <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-1">Logowanie</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">Zaloguj się, aby wystawiać i odbierać faktury w KSeF.</MudText>
+
+    <EditForm Model="model" OnValidSubmit="LoginAsync" FormName="login">
+        <DataAnnotationsValidator />
+
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3 alert-danger">
+                @error
+                @if (emailNotConfirmed)
+                {
+                    <div class="mt-2">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Disabled="busy" OnClick="ResendAsync">Wyślij link ponownie</MudButton>
+                    </div>
+                }
+            </MudAlert>
+        }
+        @if (resent)
+        {
+            <MudAlert Severity="Severity.Success" Dense="true" Class="mb-3 alert-success">Jeśli konto wymaga potwierdzenia, wysłaliśmy nowy link - sprawdź skrzynkę.</MudAlert>
+        }
+
+        @if (!twoFactor)
+        {
+            <MudTextField @bind-Value="model.Email" For="() => model.Email" InputId="email" Label="E-mail" InputType="InputType.Email"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" autocomplete="username" Class="mb-3" />
+            <MudTextField @bind-Value="model.Password" For="() => model.Password" InputId="password" Label="Hasło" InputType="InputType.Password"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" autocomplete="current-password" />
+            <div class="d-flex justify-end mt-1 mb-4">
+                <MudLink Href="nie-pamietam-hasla" Typo="Typo.body2">Nie pamiętasz hasła?</MudLink>
+            </div>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mb-3">Logowanie dwuskładnikowe jest włączone dla tego konta.</MudText>
+            @if (!useRecovery)
+            {
+                <MudTextField @bind-Value="code" InputId="two-factor-code" Label="Kod z aplikacji uwierzytelniającej" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" Immediate="true" MaxLength="7" autocomplete="one-time-code" InputMode="InputMode.numeric" />
+                <MudButton Variant="Variant.Text" Size="Size.Small" Class="my-2 px-0" OnClick="() => { useRecovery = true; code = null; }">
+                    Nie mam dostępu do telefonu - użyj kodu odzyskiwania
+                </MudButton>
+            }
+            else
+            {
+                <MudTextField @bind-Value="code" InputId="recovery-code" Label="Kod odzyskiwania" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Immediate="true" MaxLength="20" autocomplete="off" HelperText="Każdy kod odzyskiwania działa tylko raz." Class="mb-3" />
+            }
+        }
+
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+                   Disabled="busy" DropShadow="false">
+            @(busy ? "Logowanie…" : "Zaloguj się")
+        </MudButton>
+    </EditForm>
+
+    <MudDivider Class="my-5" />
+    <MudText Typo="Typo.body2" Align="Align.Center">Nie masz konta? <MudLink Href="register" Typo="Typo.body2"><b>Zarejestruj się</b></MudLink></MudText>
+</MudPaper>

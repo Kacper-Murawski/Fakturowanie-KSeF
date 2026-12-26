@@ -1,0 +1,20 @@
+@* Moduły aplikacji w szacie księgowej (D61): zakładki pod paskiem aplikacji, na telefonie lista w menu wysuwanym *@
+@inject CompanyContext Ctx
+
+<NavLink class="ks-tab" href="" Match="NavLinkMatch.All">Pulpit</NavLink>
+<NavLink class="ks-tab" href="faktury" Match="NavLinkMatch.Prefix">Faktury sprzedaży</NavLink>
+<NavLink class="ks-tab" href="cykliczne">Cykliczne</NavLink>
+<NavLink class="ks-tab" href="faktury-otrzymane">Zakupy (KSeF)</NavLink>
+<NavLink class="ks-tab" href="kontrahenci">Kontrahenci</NavLink>
+<NavLink class="ks-tab" href="katalog">Katalog</NavLink>
+<NavLink class="ks-tab" href="eksport">Eksport dla księgowej</NavLink>
+<NavLink class="ks-tab" href="firma">Moja firma</NavLink>
+<NavLink class="ks-tab ks-tab-mobile" href="konto">Konto i bezpieczeństwo</NavLink>
+@if (Ctx.CanIssue)
+{
+    <NavLink class="ks-tab-new" href="faktury/nowa" Match="NavLinkMatch.All">+ Nowa faktura</NavLink>
+}
+
+@code {
+    protected override async Task OnInitializedAsync() => await Ctx.EnsureLoadedAsync();
+}

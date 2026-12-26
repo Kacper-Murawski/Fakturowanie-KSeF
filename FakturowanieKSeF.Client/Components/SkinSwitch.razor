@@ -1,0 +1,17 @@
+@* Wybór szaty graficznej (D61): księgowa (domyślna) albo klasyczna. Zmiana przeładowuje stronę.
+   Zwykła lista wyboru - działa tak samo w obu szatach (i w tej bez MudBlazor). *@
+@inject SkinState Skins
+
+<select class="form-select form-select-sm w-auto skin-switch" aria-label="Szata graficzna" title="Szata graficzna"
+        data-testid="skin-switch" value="@Skins.Current" @onchange="ChangeAsync">
+    <option value="@nameof(Skin.Ksiegowa)">Szata: księgowa</option>
+    <option value="@nameof(Skin.Klasyczna)">Szata: klasyczna</option>
+</select>
+
+@code {
+    private async Task ChangeAsync(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<Skin>(e.Value?.ToString(), out var skin))
+            await Skins.SetAsync(skin);
+    }
+}

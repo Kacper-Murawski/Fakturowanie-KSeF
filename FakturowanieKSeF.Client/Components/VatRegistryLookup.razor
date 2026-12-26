@@ -2,18 +2,37 @@
    Pole NIP przekazywane jako ChildContent - komponent dokłada przycisk i komunikat o wyniku. *@
 @using FakturowanieKSeF.Contracts.Validation
 @inject ApiClient Api
+@inject SkinState Skins
 
-<div class="d-flex align-start gap-2">
-    <div class="flex-grow-1">@ChildContent</div>
-    <MudButton Variant="Variant.Outlined" Color="Color.Primary" data-testid="vat-lookup" Class="vat-lookup-btn"
-               Disabled="@(busy || !NipValidator.IsValid(Nip))" OnClick="LookupAsync" StartIcon="@Icons.Material.Outlined.ManageSearch"
-               title="Uzupełnij nazwę i adres na podstawie wykazu podatników VAT Ministerstwa Finansów">
-        @(busy ? "Sprawdzanie…" : "Wykaz VAT")
-    </MudButton>
-</div>
-@if (message is not null)
+@if (Skins.IsKsiegowa)
 {
-    <MudText Typo="Typo.caption" Class="@($"d-block mt-1 {messageClass}")" role="status" data-testid="vat-lookup-status">@message</MudText>
+    <div class="d-flex align-start gap-2">
+        <div class="flex-grow-1">@ChildContent</div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" data-testid="vat-lookup" Class="vat-lookup-btn"
+                   Disabled="@(busy || !NipValidator.IsValid(Nip))" OnClick="LookupAsync" StartIcon="@Icons.Material.Outlined.ManageSearch"
+                   title="Uzupełnij nazwę i adres na podstawie wykazu podatników VAT Ministerstwa Finansów">
+            @(busy ? "Sprawdzanie…" : "Wykaz VAT")
+        </MudButton>
+    </div>
+    if (message is not null)
+    {
+        <MudText Typo="Typo.caption" Class="@($"d-block mt-1 {messageClass}")" role="status" data-testid="vat-lookup-status">@message</MudText>
+    }
+}
+else
+{
+    <div class="input-group">
+        @ChildContent
+        <button type="button" class="btn btn-outline-secondary" data-testid="vat-lookup"
+                disabled="@(busy || !NipValidator.IsValid(Nip))" @onclick="LookupAsync"
+                title="Uzupełnij nazwę i adres na podstawie wykazu podatników VAT Ministerstwa Finansów">
+            @(busy ? "Sprawdzanie…" : "Pobierz z wykazu VAT")
+        </button>
+    </div>
+    if (message is not null)
+    {
+        <div class="form-text @messageClass" role="status" data-testid="vat-lookup-status">@message</div>
+    }
 }
 
 @code {

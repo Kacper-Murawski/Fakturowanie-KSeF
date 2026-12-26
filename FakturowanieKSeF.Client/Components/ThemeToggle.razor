@@ -1,13 +1,30 @@
-@* Przełącznik trybu jasny/ciemny (D50, D60) - wspólny stan dla MudBlazor i stron w Bootstrapie (ThemeState) *@
+@* Przełącznik trybu jasny/ciemny (D50, D60, D61) - wspólny stan (ThemeState, js/theme.js) w obu szatach graficznych *@
 @implements IDisposable
 @inject ThemeState ThemeState
+@inject SkinState Skins
 
-<MudIconButton Icon="@(ThemeState.IsDark ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" Color="Color.Inherit"
-               data-testid="theme-toggle" OnClick="ThemeState.ToggleAsync"
-               aria-label="@(ThemeState.IsDark ? "Włącz tryb jasny" : "Włącz tryb ciemny")" title="@(ThemeState.IsDark ? "Tryb jasny" : "Tryb ciemny")" />
+@if (Skins.IsKsiegowa)
+{
+    <MudIconButton Icon="@(ThemeState.IsDark ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" Color="Color.Inherit"
+                   Size="Size.Small" data-testid="theme-toggle" OnClick="ThemeState.ToggleAsync"
+                   aria-label="@Label" title="@(ThemeState.IsDark ? "Tryb jasny" : "Tryb ciemny")" />
+}
+else
+{
+    <button type="button" class="app-icon-btn" data-testid="theme-toggle" @onclick="ThemeState.ToggleAsync"
+            aria-label="@Label" title="@(ThemeState.IsDark ? "Tryb jasny" : "Tryb ciemny")">
+        <Icon Name="@(ThemeState.IsDark ? "sun" : "moon")" Size="19" />
+    </button>
+}
 
 @code {
-    protected override void OnInitialized() => ThemeState.Changed += Refresh;
+    private string Label => ThemeState.IsDark ? "Włącz tryb jasny" : "Włącz tryb ciemny";
+
+    protected override async Task OnInitializedAsync()
+    {
+        ThemeState.Changed += Refresh;
+        await ThemeState.LoadAsync();
+    }
 
     private void Refresh() => InvokeAsync(StateHasChanged);
 

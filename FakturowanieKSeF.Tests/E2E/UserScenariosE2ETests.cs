@@ -352,7 +352,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         lock (fx.App.Ksef.Received) fx.App.Ksef.Received[nip] = [(meta, ReceivedInvoicesTests.ForeignInvoiceXml("1234563218", nip, "FV/E2E/10/2026", 3))];
         fx.App.Ksef.Hwm = DateTimeOffset.UtcNow;
 
-        await page.ClickAsync("text=Faktury otrzymane");
+        await page.ClickAsync("nav a[href='faktury-otrzymane']");
         await page.ClickAsync("button:has-text('Pobierz z KSeF')");
         await Expect(page.Locator(".alert-success")).ToContainTextAsync("Pobrano nowe faktury: 1");
         await Expect(page.Locator("tbody")).ToContainTextAsync("Hurtownia Dostawca sp. z o.o.");
@@ -742,7 +742,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
         lock (fx.App.Ksef.Received) fx.App.Ksef.Received[nip] = [(meta, ReceivedInvoicesTests.ForeignInvoiceXml("1234563218", nip, "FV/POW/11/2026", 3))];
         fx.App.Ksef.Hwm = DateTimeOffset.UtcNow;
 
-        await page.ClickAsync("text=Faktury otrzymane");
+        await page.ClickAsync("nav a[href='faktury-otrzymane']");
         await page.ClickAsync("button:has-text('Pobierz z KSeF')");
         await Expect(page.Locator(".alert-success")).ToContainTextAsync("Pobrano nowe faktury: 1");
 
@@ -1068,7 +1068,7 @@ public class UserScenariosE2ETests(E2EFixture fx)
 
         var manifestHref = await page.Locator("link[rel=manifest]").GetAttributeAsync("href");
         Assert.Equal("manifest.webmanifest", manifestHref);
-        await Expect(page.Locator("meta[name=theme-color]")).ToHaveAttributeAsync("content", "#1d4f91");
+        await Expect(page.Locator("meta[name=theme-color]")).ToHaveAttributeAsync("content", "#1d2733");
 
         // Service worker zarejestrowany (w wersji deweloperskiej bez pamięci podręcznej)
         var script = await page.EvaluateAsync<string>("async () => (await navigator.serviceWorker.ready).active.scriptURL");
@@ -1231,5 +1231,68 @@ public class UserScenariosE2ETests(E2EFixture fx)
         var wide = await page.EvaluateAsync<string>("() => { const w = window.innerWidth; const out=[]; document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.right > w + 1 && r.width > 0) out.push(e.tagName + '.' + String(e.className).slice(0, 70) + ' ' + Math.round(r.right)); }); return document.documentElement.scrollWidth + ' ' + w + ' ' + out.slice(0, 10).join(' | '); }");
         Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), wide);
     }
-}
 
+    // ------------------------------------------------------------------ szaty graficzne (D61)
+
+    [E2EFact]
+    public async Task SzataGraficzna_PrzelaczenieNaKlasycznaIZPowrotem()
+    {
+        var page = await fx.NewPageAsync();
+        await NewUserWithCompanyAsync(page);
+
+        // Domyślnie szata księgowa: zakładki modułów, arkusz MudBlazor włączony
+        await page.GotoAsync("/faktury");
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-skin", "ksiegowa");
+        await Expect(page.Locator("nav.ks-modules")).ToBeVisibleAsync();
+        Assert.False(await page.EvaluateAsync<bool>("() => document.querySelector('link[href*=\"MudBlazor.min.css\"]').disabled"));
+
+        // Klasyczna: menu boczne, bez arkusza MudBlazor (jego globalny reset zniekształciłby wygląd); wybór przetrwa przeładowanie
+        await page.SelectOptionAsync("[data-testid=skin-switch]", "Klasyczna");
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-skin", "klasyczna");
+        await Expect(page.Locator("aside.app-sidebar")).ToBeVisibleAsync();
+        await Expect(page.Locator("nav.ks-modules")).ToHaveCountAsync(0);
+        Assert.True(await page.EvaluateAsync<bool>("() => document.querySelector('link[href*=\"MudBlazor.min.css\"]').disabled"));
+        await Expect(page.Locator("meta[name=theme-color]")).ToHaveAttributeAsync("content", new Regex("^#(047857|0b1114)$"));
+        await page.ReloadAsync();
+        await Expect(page.Locator("aside.app-sidebar")).ToBeVisibleAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("/faktury$"));
+
+        // Powrót do szaty księgowej
+        await page.SelectOptionAsync("[data-testid=skin-switch]", "Ksiegowa");
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-skin", "ksiegowa");
+        await Expect(page.Locator("nav.ks-modules")).ToBeVisibleAsync();
+    }
+
+    /// <summary>Skrócony scenariusz w szacie klasycznej: wspólna logika z szatą księgową, inne znaczniki (D61).</summary>
+    [E2EFact]
+    public async Task SzataKlasyczna_WystawienieFakturyILista()
+    {
+        var page = await fx.NewPageAsync();
+        await page.Context.AddInitScriptAsync("try { localStorage.setItem('ksef.skin', 'klasyczna'); } catch (e) { }");
+        await NewUserWithCompanyAsync(page);
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-skin", "klasyczna");
+
+        await page.ClickAsync("nav >> text=Nowa faktura");
+        await page.WaitForURLAsync(new Regex("/faktury/nowa$"));
+        await FillManualBuyerAsync(page, "Nabywca Klasyczny", "1234563218");
+        var row = Row(page, 0);
+        await row.Locator("input[aria-label^='Nazwa pozycji']").FillAsync("Usługa");
+        await row.Locator("input[aria-label='Ilość']").FillAsync("2");
+        await row.Locator("input[aria-label='Cena netto']").FillAsync("100");
+        await row.Locator("select[aria-label='Stawka VAT']").SelectOptionAsync(nameof(VatRate.Rate8));
+        await row.Locator("input[aria-label='Cena netto']").PressAsync("Tab");
+        await Expect(page.Locator("[data-testid=total-gross]")).ToContainTextAsync("216,00");
+
+        await page.ClickAsync("button[type=submit]");
+        await page.WaitForURLAsync(new Regex("/faktury/\\d+$"));
+        await Expect(page.Locator("h1")).ToContainTextAsync("FV/");
+
+        await page.ClickAsync("nav >> text=Faktury");
+        await Expect(page.Locator("tbody tr")).ToHaveCountAsync(1);
+        await Expect(page.Locator("tbody")).ToContainTextAsync("Nabywca Klasyczny");
+        await Expect(page.Locator("tbody [data-testid=status-badge]")).ToHaveClassAsync(new Regex("pill"));
+        await page.FillAsync("#q", "nie-ma-takiej");
+        await page.WaitForURLAsync(new Regex("q=nie-ma-takiej"));
+        await Expect(page.GetByText("Brak faktur spełniających kryteria.")).ToBeVisibleAsync();
+    }
+}

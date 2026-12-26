@@ -1,0 +1,11 @@
+@* Aktywna firma w pasku szaty księgowej (D61) - tylko po zalogowaniu (wczytanie firm wymaga sesji) *@
+@inject CompanyContext Ctx
+
+@if (Ctx.Active is { } active)
+{
+    <span class="ks-company d-none d-lg-inline" data-testid="active-company" title="@active.Name">@active.Name · NIP @Format.Nip(active.Nip)</span>
+}
+
+@code {
+    protected override async Task OnInitializedAsync() => await Ctx.EnsureLoadedAsync();
+}

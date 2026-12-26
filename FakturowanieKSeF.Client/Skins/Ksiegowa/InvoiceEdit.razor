@@ -1,0 +1,351 @@
+@inherits InvoiceEditLogic
+
+<PageTitle>@Title - Fakturowanie KSeF</PageTitle>
+
+<div class="mud-page-head">
+    <div>
+        <MudLink Href="@(Id is null ? "faktury" : $"faktury/{Id}")" Typo="Typo.body2" Class="d-inline-flex align-center">
+            <MudIcon Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small" /> @(Id is null ? "Faktury" : "Wróć do faktury")
+        </MudLink>
+        <MudText Typo="Typo.h4" HtmlTag="h1">@Title</MudText>
+    </div>
+</div>
+@if (templateNumber is not null)
+{
+    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3" role="status" data-testid="template-info">
+        Nowa faktura na podstawie <b>@templateNumber</b>: skopiowano nabywcę, pozycje i warunki płatności.
+        Numer i daty są nowe - sprawdź dane przed zapisaniem.
+    </MudAlert>
+}
+
+@if (companyMissing)
+{
+    <MudAlert Severity="Severity.Info">Przed wystawieniem faktury <MudLink Href="firma">uzupełnij dane swojej firmy</MudLink> - pojawią się one jako sprzedawca.</MudAlert>
+}
+else if (model is null)
+{
+    <ProblemAlert Problem="problem" />
+    @if (problem is null)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+    }
+}
+else
+{
+    <EditForm Model="model" OnValidSubmit="SaveAsync" FormName="invoice">
+        <DeepValidator @ref="validator" />
+        <ProblemAlert Problem="problem" />
+        <ValidationSummary class="text-danger small" />
+
+        @if (Id is null && !IsCorrection)
+        {
+            <MudButtonGroup Variant="Variant.Outlined" Color="Color.Primary" Class="mb-3" role="group" aria-label="Rodzaj dokumentu" data-testid="document-kind">
+                <MudButton Variant="@(!model.IsProforma ? Variant.Filled : Variant.Outlined)" DropShadow="false" OnClick="() => SetProformaAsync(false)"
+                           aria-pressed="@(!model.IsProforma ? "true" : "false")">Faktura VAT</MudButton>
+                <MudButton Variant="@(model.IsProforma ? Variant.Filled : Variant.Outlined)" DropShadow="false" OnClick="() => SetProformaAsync(true)"
+                           aria-pressed="@(model.IsProforma ? "true" : "false")" data-testid="kind-proforma">Faktura proforma</MudButton>
+            </MudButtonGroup>
+        }
+        @if (model.IsProforma)
+        {
+            <MudAlert Severity="Severity.Normal" Dense="true" Variant="Variant.Outlined" Class="mb-3" data-testid="proforma-info">
+                Proforma to dokument handlowy (np. prośba o przedpłatę) - <b>nie jest fakturą VAT i nie trafia do KSeF</b>.
+                Po zapłacie wystawisz na jej podstawie fakturę VAT jednym przyciskiem.
+            </MudAlert>
+        }
+
+        <MudGrid Spacing="3">
+            <MudItem xs="12" lg="9">
+        @* ---------------- Korekta: faktura korygowana i przyczyna ---------------- *@
+        @if (IsCorrection)
+        {
+            <MudPaper Elevation="1" Class="pa-4 mb-3" data-testid="correction-header">
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Faktura korygowana</MudText>
+                <MudText Typo="Typo.body2" Class="mb-3">
+                    <b>@corrected?.Number</b> z dnia @Format.Date(corrected?.IssueDate), numer KSeF @corrected?.KsefNumber
+                    <br />Nabywca: <b>@corrected?.Buyer.Name</b>@(corrected?.Buyer.Nip is { } nip ? $", NIP {Format.Nip(nip)}" : "")
+                </MudText>
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" md="8">
+                        <MudTextField @bind-Value="model.CorrectionReason" For="() => model.CorrectionReason" InputId="reason" Label="Przyczyna korekty"
+                                      Placeholder="np. rabat, zwrot towaru, błędna cena" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="CorrectionType?" @bind-Value="model.CorrectionType" Label="Skutek w ewidencji VAT" Variant="Variant.Outlined"
+                                   Margin="Margin.Dense" Dense="true" Class="sel-correction-type">
+                            <MudSelectItem T="CorrectionType?" Value="null">nie określono</MudSelectItem>
+                            @foreach (var t in Enum.GetValues<CorrectionType>())
+                            {
+                                <MudSelectItem T="CorrectionType?" Value="t">@Format.CorrectionType(t)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
+        else
+        {
+        @* ---------------- Nabywca ---------------- *@
+        <MudPaper Elevation="1" Class="pa-4 mb-3" aria-labelledby="step-buyer">
+            <MudText Typo="Typo.h6" HtmlTag="h2" id="step-buyer" Class="mb-3">Nabywca</MudText>
+            <MudSelect T="int?" Value="model.CustomerId" ValueChanged="OnCustomerChanged" Label="Kontrahent" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Dense="true" Class="sel-customer mb-3" AnchorOrigin="Origin.BottomLeft" MaxHeight="360"
+                       ToStringFunc="CustomerLabel">
+                <MudSelectItem T="int?" Value="null">— wpisz dane nabywcy ręcznie —</MudSelectItem>
+                @foreach (var c in customers)
+                {
+                    <MudSelectItem T="int?" Value="c.Id">@CustomerLabel(c.Id)</MudSelectItem>
+                }
+            </MudSelect>
+            <ValidationMessage For="() => model.Buyer" />
+
+            @if (model.CustomerId is null && model.Buyer is not null)
+            {
+                <MudGrid Spacing="2" Class="mb-2">
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="model.Buyer.Name" For="() => model.Buyer.Name" InputId="buyer-name" Label="Nazwa / imię i nazwisko"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <VatRegistryLookup Nip="@model.Buyer.Nip" OnFound="FillBuyerFromRegistry" Revalidate="[model.Buyer, model.Buyer.Address]">
+                            <MudTextField @bind-Value="model.Buyer.Nip" For="() => model.Buyer.Nip" InputId="buyer-nip" Label="NIP (puste dla osoby prywatnej)"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                        </VatRegistryLookup>
+                    </MudItem>
+                </MudGrid>
+                <AddressFields Address="model.Buyer.Address" IdPrefix="buyer" />
+            }
+            else if (SelectedCustomer is { } sc)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    @(sc.Nip is null ? "osoba prywatna" : $"NIP {Format.Nip(sc.Nip)}") · @sc.Address.Street, @sc.Address.PostalCode @sc.Address.City
+                </MudText>
+            }
+        </MudPaper>
+        }
+
+        @* ---------------- Nagłówek ---------------- *@
+        <MudPaper Elevation="1" Class="pa-4 mb-3" aria-labelledby="step-dates">
+            <MudText Typo="Typo.h6" HtmlTag="h2" id="step-dates" Class="mb-3">Numer, daty i płatność</MudText>
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="4">
+                    <MudTextField @bind-Value="model.Number" For="() => model.Number" InputId="number" Label="Numer faktury" Placeholder="@suggestedNumber"
+                                  HelperText="@(Id is null ? "Puste - numer nadany przy zapisie" : null)" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <DateField Value="model.IssueDate" ValueChanged="OnIssueDateChanged" Label="Data wystawienia" InputId="issue" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <DateField Value="model.SaleDate" ValueChanged="OnSaleDateChanged" Label="Data sprzedaży" InputId="sale" Clearable="true"
+                               HelperText="Jeśli inna niż data wystawienia" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <MudTextField @bind-Value="model.IssuePlace" InputId="place" Label="Miejsce wystawienia" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="string" Value="model.Currency" ValueChanged="OnCurrencyChanged" Label="Waluta" Variant="Variant.Outlined"
+                               Margin="Margin.Dense" Dense="true" Disabled="IsCorrection" Class="sel-currency">
+                        @foreach (var c in Currencies.Supported)
+                        {
+                            <MudSelectItem T="string" Value="c">@c</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <ValidationMessage For="() => model.Currency" />
+                </MudItem>
+            </MudGrid>
+            <MudDivider Class="my-4" />
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="PaymentMethod" @bind-Value="model.PaymentMethod" Label="Forma płatności" Variant="Variant.Outlined" Margin="Margin.Dense"
+                               Dense="true" Class="sel-payment" ToStringFunc="m => Format.Payment(m)">
+                        @foreach (var m in Enum.GetValues<PaymentMethod>())
+                        {
+                            <MudSelectItem T="PaymentMethod" Value="m">@Format.Payment(m)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                @if (model.PaidOn is null)
+                {
+                    <MudItem xs="12" sm="6" md="4">
+                        <DateField @bind-Value="model.DueDate" Label="Termin płatności" InputId="due" />
+                        <div class="d-flex gap-1 mt-1">
+                            @foreach (var days in new[] { 7, 14, 30 })
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="() => model.DueDate = model.IssueDate.AddDays(days)">+@days dni</MudButton>
+                            }
+                        </div>
+                        <ValidationMessage For="() => model.DueDate" />
+                    </MudItem>
+                }
+                @if (model.PaymentMethod == PaymentMethod.Transfer)
+                {
+                    <MudItem xs="12" md="4">
+                        <MudTextField @bind-Value="model.BankAccountNumber" For="() => model.BankAccountNumber" InputId="bank" Label="Numer rachunku"
+                                      Placeholder="@(companyAccount ?? "")" HelperText="Puste - rachunek z danych firmy" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                    </MudItem>
+                }
+                @if (corrected is null && !model.IsProforma)
+                {
+                    <MudItem xs="12">
+                        <MudCheckBox T="bool" Value="@(model.PaidOn is not null)" ValueChanged="TogglePaid" Color="Color.Primary" Dense="true" id="paid"
+                                     Label="Zapłacono przy wystawieniu (gotówką, kartą lub przedpłatą)" />
+                        @if (model.PaidOn is not null)
+                        {
+                            <div style="max-width:16rem" class="ms-8">
+                                <DateField @bind-Value="model.PaidOn" Label="Data zapłaty" InputId="paid-on"
+                                           HelperText="Informacja o zapłacie trafi do KSeF razem z fakturą" />
+                            </div>
+                        }
+                        <ValidationMessage For="() => model.PaidOn" />
+                    </MudItem>
+                }
+            </MudGrid>
+        </MudPaper>
+
+        @* ---------------- Pozycje ---------------- *@
+        <MudPaper Elevation="1" Class="pa-4 mb-3" aria-labelledby="step-items">
+            @if (IsCorrection)
+            {
+                <MudText Typo="Typo.h6" HtmlTag="h2" id="step-items" Class="mb-2">Stan przed korektą</MudText>
+                <InvoiceItemsTable Items="before" TestId="items-before" />
+                <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="mt-4">Stan po korekcie</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-2">Zmień pozycje tak, jak powinny wyglądać po korekcie (cena, ilość, stawka). Usunięcie wszystkich pozycji oznacza korektę do zera.</MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.h6" HtmlTag="h2" id="step-items" Class="mb-2">Pozycje</MudText>
+            }
+            <MudSimpleTable Dense="true" Elevation="0" Class="items-table" Style="overflow-x:auto">
+                <thead>
+                    <tr>
+                        <th style="width:2rem">Lp.</th>
+                        <th style="min-width:14rem">Nazwa towaru lub usługi</th>
+                        <th style="width:6rem">J.m.</th>
+                        <th style="width:7rem">Ilość</th>
+                        <th style="width:9rem">Cena netto</th>
+                        <th style="width:10rem">VAT</th>
+                        <th class="num" style="width:8rem">Netto</th>
+                        <th class="num" style="width:8rem">Brutto</th>
+                        <th style="width:3rem"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var n = 0; n < model.Items.Count; n++)
+                    {
+                        var item = model.Items[n];
+                        var line = n < totals.Lines.Count ? totals.Lines[n] : null;
+                        var index = n;
+                        <tr>
+                            <td class="pt-4">@(n + 1)</td>
+                            <td>
+                                <MudTextField T="string" Value="item.Name" ValueChanged="v => { item.Name = v ?? string.Empty; FillFromCatalog(item); }" For="() => item.Name"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                                              list="product-catalog" aria-label="@($"Nazwa pozycji {n + 1}")" />
+                                @if (!string.IsNullOrWhiteSpace(item.Name) && FindProduct(item.Name) is null)
+                                {
+                                    <MudButton Variant="Variant.Text" Size="Size.Small" Class="px-1" OnClick="() => AddToCatalogAsync(item)">zapisz w katalogu</MudButton>
+                                }
+                            </td>
+                            <td><MudTextField @bind-Value="item.Unit" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" aria-label="Jednostka miary" /></td>
+                            <td>
+                                <MudNumericField T="decimal" Value="item.Quantity" ValueChanged="v => { item.Quantity = v; Recalculate(); }" For="() => item.Quantity"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Immediate="true" Culture="Format.Pl" aria-label="Ilość" />
+                            </td>
+                            <td>
+                                <MudNumericField T="decimal" Value="item.UnitNetPrice" ValueChanged="v => { item.UnitNetPrice = v; Recalculate(); }" For="() => item.UnitNetPrice"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Immediate="true" Culture="Format.Pl" aria-label="Cena netto" />
+                            </td>
+                            <td>
+                                <MudSelect T="VatRate" Value="item.VatRate" ValueChanged="v => { item.VatRate = v; Recalculate(); }" Variant="Variant.Outlined"
+                                           Margin="Margin.Dense" Dense="true" Class="sel-vat" ToStringFunc="r => r.ToDisplayName()" aria-label="Stawka VAT">
+                                    @foreach (var rate in VatRateExtensions.Selectable)
+                                    {
+                                        <MudSelectItem T="VatRate" Value="rate">@rate.ToDisplayName()</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </td>
+                            <td class="num pt-4">@(line is null ? "" : Format.Amount(line.NetAmount))</td>
+                            <td class="num pt-4"><b>@(line is null ? "" : Format.Amount(line.GrossAmount))</b></td>
+                            <td class="pt-2">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" title="Usuń pozycję" aria-label="Usuń pozycję"
+                                               Disabled="@(model.Items.Count == 1 && !IsCorrection)" OnClick="() => RemoveItem(index)" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+            <datalist id="product-catalog">
+                @foreach (var p in products)
+                {
+                    <option value="@p.Name">@Format.Amount(p.UnitNetPrice) netto, VAT @p.VatRate.ToDisplayName()</option>
+                }
+            </datalist>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Class="mt-2" OnClick="AddItem">+ Dodaj pozycję</MudButton>
+
+            @if (model.Items.Any(i => i.VatRate == VatRate.Exempt))
+            {
+                <div class="mt-3" style="max-width:32rem">
+                    <MudTextField @bind-Value="model.ExemptionBasis" For="() => model.ExemptionBasis" InputId="exemption" Label="Podstawa prawna zwolnienia z VAT"
+                                  Placeholder="np. art. 113 ust. 1 ustawy o VAT" HelperText="Wymagana na fakturze z pozycjami „zw” (pole P_19A struktury FA(3))"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                </div>
+            }
+        </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" lg="3">
+                <MudPaper Elevation="1" Class="pa-4 form-summary" aria-labelledby="summary-h">
+                    <MudText Typo="Typo.h6" HtmlTag="h2" id="summary-h" Class="mb-2">Podsumowanie</MudText>
+                    @* Podsumowanie liczone tym samym kalkulatorem co na serwerze *@
+                    <MudSimpleTable Dense="true" Elevation="0" Class="summary-table">
+                        <thead><tr><th>VAT</th><th class="num">Netto</th><th class="num">Podatek</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in totals.ByVatRate)
+                            {
+                                <tr><td>@s.VatRate.ToDisplayName()</td><td class="num">@Format.Amount(s.Net)</td><td class="num">@Format.Amount(s.Vat)</td></tr>
+                            }
+                            <tr><td><b>Razem</b></td><td class="num"><b>@Format.Amount(totals.TotalNet)</b></td><td class="num"><b>@Format.Amount(totals.TotalVat)</b></td></tr>
+                        </tbody>
+                    </MudSimpleTable>
+                    <div class="d-flex justify-space-between align-baseline mt-3">
+                        <MudText Typo="Typo.body2">@(IsCorrection ? "Brutto po korekcie" : "Do zapłaty")</MudText>
+                        <MudText Typo="Typo.h6" data-testid="total-gross">@Format.Money(totals.TotalGross, model.Currency)</MudText>
+                    </div>
+                    @if (correctionTotals is { } ct)
+                    {
+                        <div class="mt-2" data-testid="correction-difference">
+                            <div class="d-flex justify-space-between align-baseline">
+                                <MudText Typo="Typo.body2">Różnica (korekta)</MudText>
+                                <MudText Typo="Typo.subtitle1"><b>@Format.Money(ct.TotalGross, model.Currency)</b></MudText>
+                            </div>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">netto @Format.Amount(ct.TotalNet) · VAT @Format.Amount(ct.TotalVat)</MudText>
+                        </div>
+                    }
+                    @if (Currencies.IsForeign(model.Currency))
+                    {
+                        <div class="mt-3" data-testid="exchange-rate">
+                            @if (rate is { } r)
+                            {
+                                <MudText Typo="Typo.body2">Kurs średni NBP z @Format.Date(r.EffectiveDate) (tabela @r.TableNo): <b>@r.Rate.ToString("0.0000##", Format.Pl) PLN</b></MudText>
+                                <MudText Typo="Typo.body2">Podatek VAT w PLN: <b>@Format.Money(InvoiceCalculator.VatInPln(totals.ByVatRate, r.Rate).Sum(s => s.Vat))</b></MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Kurs z ostatniego dnia roboczego przed dniem sprzedaży; ustalany ponownie przy zapisie.</MudText>
+                            }
+                            else if (rateError is not null)
+                            {
+                                <MudText Typo="Typo.body2" Color="Color.Error">@rateError</MudText>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Pobieranie kursu NBP…</MudText>
+                            }
+                        </div>
+                    }
+                    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+                               Disabled="busy" DropShadow="false" Class="mt-4">@(busy ? "Zapisywanie…" : "Zapisz fakturę")</MudButton>
+                    <MudButton Href="@(Id is null ? "faktury" : $"faktury/{Id}")" Variant="Variant.Text" FullWidth="true" Class="mt-2">Anuluj</MudButton>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-3">@(model.IsProforma ? "Proforma nie trafia do KSeF." : "Po zapisie sprawdzisz fakturę i wyślesz ją do KSeF.")</MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    </EditForm>
+}

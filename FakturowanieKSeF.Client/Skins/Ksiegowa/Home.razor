@@ -1,0 +1,178 @@
+@inherits HomeLogic
+@using System.Globalization
+
+<PageTitle>Pulpit - Fakturowanie KSeF</PageTitle>
+
+<div class="mud-page-head">
+    <div>
+        <MudText Typo="Typo.h4" HtmlTag="h1">Pulpit</MudText>
+        @if (company is not null)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@company.Name · NIP @Format.Nip(company.Nip) · @Today</MudText>
+        }
+    </div>
+    @if (company is not null && Ctx.CanIssue)
+    {
+        <div class="actions">
+            <MudButton Href="kontrahenci/nowy" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonAdd">Dodaj kontrahenta</MudButton>
+            <MudButton Href="faktury/nowa" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" DropShadow="false">Wystaw fakturę</MudButton>
+        </div>
+    }
+</div>
+
+@if (loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (company is null)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+        <b>Zacznij od danych swojej firmy.</b> Nazwa, NIP i adres pojawią się jako sprzedawca na każdej fakturze.
+        <MudButton Href="firma" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Class="ms-3" DropShadow="false">Uzupełnij dane firmy</MudButton>
+    </MudAlert>
+}
+else
+{
+    @if (payments is { } s)
+    {
+        <MudGrid Spacing="3" Class="mb-1" data-testid="payments-summary">
+            @if (current is { } cm)
+            {
+                <MudItem xs="12" sm="6" lg="3">
+                    <MudPaper Elevation="1" Class="pa-4">
+                        <div class="stat-label">Sprzedaż netto · @MonthName(cm)</div>
+                        <a class="stat-value" href="faktury">@Format.Money(cm.SalesNet)</a>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@(previous is null ? "faktury przekazane do KSeF" : $"{MonthName(previous)}: {Format.Money(previous.SalesNet)}")</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="3">
+                    <MudPaper Elevation="1" Class="pa-4">
+                        <div class="stat-label">Koszty netto · @MonthName(cm)</div>
+                        <a class="stat-value" href="faktury-otrzymane">@Format.Money(cm.CostsNet)</a>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@(previous is null ? "faktury otrzymane z KSeF" : $"{MonthName(previous)}: {Format.Money(previous.CostsNet)}")</MudText>
+                    </MudPaper>
+                </MudItem>
+            }
+            <MudItem xs="12" sm="6" lg="3">
+                <MudPaper Elevation="1" Class="pa-4">
+                    <div class="stat-label">Należności</div>
+                    <a class="stat-value" href="faktury?payment=Unpaid" data-testid="receivables">@Format.Money(s.ReceivablesTotal)</a>
+                    <MudText Typo="Typo.caption" Color="@(s.ReceivablesOverdueCount > 0 ? Color.Error : Color.Secondary)">
+                        @s.ReceivablesCount @Faktur(s.ReceivablesCount)@(s.ReceivablesOverdueCount > 0 ? $", po terminie {Format.Money(s.ReceivablesOverdue)}" : "")
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" lg="3">
+                <MudPaper Elevation="1" Class="pa-4">
+                    <div class="stat-label">Zobowiązania</div>
+                    <a class="stat-value" href="faktury-otrzymane?payment=Unpaid" data-testid="payables">@Format.Money(s.PayablesTotal)</a>
+                    <MudText Typo="Typo.caption" Color="@(s.PayablesOverdueCount > 0 ? Color.Error : Color.Secondary)">
+                        @s.PayablesCount @Faktur(s.PayablesCount)@(s.PayablesOverdueCount > 0 ? $", po terminie {Format.Money(s.PayablesOverdue)}" : "")
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    }
+
+    <MudGrid Spacing="3" Class="mt-0">
+        @* Do zrobienia: aplikacja podpowiada następny krok (D50) *@
+        <MudItem xs="12" lg="8">
+            <MudPaper Elevation="1" Class="pa-4" data-testid="todo">
+                <div class="paper-title">
+                    <MudText Typo="Typo.h6" HtmlTag="h2">Do zrobienia</MudText>
+                    @if (todos.Count > 0)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@todos.Count @Spraw(todos.Count)</MudText>
+                    }
+                </div>
+                @if (todos.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Wszystko załatwione - brak szkiców, odrzuconych faktur i zaległości.</MudText>
+                }
+                else
+                {
+                    <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="todo-table">
+                        <tbody>
+                            @foreach (var t in todos)
+                            {
+                                <tr>
+                                    <td style="width:2.5rem"><MudIcon Icon="@t.MudIcon" Color="@t.Color" Size="Size.Small" /></td>
+                                    <td>
+                                        <b>@t.Title</b>
+                                        <span class="cell-sub2">@t.Detail</span>
+                                    </td>
+                                    <td class="num">
+                                        <MudButton Href="@t.Href" Size="Size.Small" Variant="@(t.Primary ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" DropShadow="false">@t.Action</MudButton>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" lg="4">
+            <MudPaper Elevation="1" Class="pa-4" data-testid="ksef-card">
+                <div class="paper-title">
+                    <MudText Typo="Typo.h6" HtmlTag="h2">KSeF</MudText>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">środowisko testowe</MudChip>
+                </div>
+                <MudSimpleTable Dense="true" Elevation="0">
+                    <tbody>
+                        <tr>
+                            <td>Token</td>
+                            <td class="num">
+                                @if (company.HasKsefToken)
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Success">aktywny</MudText>
+                                }
+                                else
+                                {
+                                    <MudLink Href="firma" Color="Color.Error" Typo="Typo.body2">brak - skonfiguruj</MudLink>
+                                }
+                            </td>
+                        </tr>
+                        <tr><td>Ostatnie pobranie</td><td class="num">@(sync?.LastSyncAt is null ? "—" : Format.DateTime(sync.LastSyncAt))</td></tr>
+                        @foreach (var (label, status, count) in counters)
+                        {
+                            <tr><td>@label</td><td class="num"><MudLink Href="@($"faktury?status={status}")" Typo="Typo.body2">@count</MudLink></td></tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+
+        @if (dashboard is { } d)
+        {
+            <MudItem xs="12" lg="8">
+                <MudPaper Elevation="1" Class="pa-4">
+                    <MudText Typo="Typo.h6" HtmlTag="h2">Sprzedaż i koszty netto</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-3">Ostatnie 12 miesięcy, kwoty w PLN. Sprzedaż: faktury przekazane do KSeF (z korektami). Koszty: faktury otrzymane z KSeF.</MudText>
+                    <MonthlyChart Months="d.Months" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" lg="4">
+                <MudPaper Elevation="1" Class="pa-4 mb-3">
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Należności według terminu</MudText>
+                    <BarList TestId="aging" Items="@(d.ReceivablesAging.Select(a => new BarList.Item(a.Label, a.Amount,
+                        a.Count == 0 ? null : $"{a.Count} {Faktur(a.Count)}")).ToList())" />
+                    <MudLink Href="faktury?payment=Unpaid" Typo="Typo.body2" Class="d-inline-block mt-3">Nieopłacone faktury</MudLink>
+                </MudPaper>
+                <MudPaper Elevation="1" Class="pa-4">
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Najwięksi nabywcy</MudText>
+                    @if (d.TopCustomers.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Brak sprzedaży w tym okresie.</MudText>
+                    }
+                    else
+                    {
+                        <BarList TestId="top-customers" Items="@(d.TopCustomers.Select(c => new BarList.Item(c.Name, c.SalesNet,
+                            $"{c.Count} {Faktur(c.Count)}", $"faktury?q={Uri.EscapeDataString(c.Nip ?? c.Name)}")).ToList())" />
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">12 miesięcy, kwoty netto</MudText>
+                    }
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}

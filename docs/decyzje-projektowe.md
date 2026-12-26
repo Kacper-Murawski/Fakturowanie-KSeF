@@ -1451,3 +1451,52 @@ i zaokrągleń zostały przestawione na motyw MudBlazor (`css/mud-app.css`), że
 **Uzasadnienie:** utrzymywana biblioteka komponentów daje spójny, rozpoznawalny język wizualny i gotowe kontrolki
 (wybór daty, listy, tabele z widokiem na telefon, dialogi), których nie trzeba utrzymywać we własnym CSS.
 Próbka na osobnej gałęzi pozwala ocenić wygląd przed przeniesieniem pozostałych stron.
+
+## D61. Dwie szaty graficzne: księgowa (domyślna) i klasyczna
+
+**Kontekst:** próbka D60 pokazała, że sama zmiana biblioteki komponentów przy tym samym układzie stron nie zmienia
+wrażenia z aplikacji („ten sam szkic w innych komponentach”). Przygotowano dwa poglądowe warianty układu
+(„faktura jak dokument” oraz „program księgowy”); autor wybrał drugi. Pierwotny wygląd (D50) ma przy tym zostać
+dostępny - do porównania w pracy i na prezentacji.
+
+**Decyzja (wybór autora):** aplikacja ma dwie szaty graficzne przełączane przez użytkownika:
+- **księgowa** (domyślna): MudBlazor, ciemny pasek aplikacji, pod nim zakładki modułów (Pulpit, Faktury sprzedaży,
+  Cykliczne, Zakupy, Kontrahenci, Katalog, Eksport, Moja firma), treść na całą szerokość - gęste tabele z paskiem
+  narzędzi, zaznaczaniem wierszy i sumą w stopce, formularze w zakładkach; pulpit jako pierwsza zakładka;
+- **klasyczna**: pierwotny wygląd 1:1 (Bootstrap, design system D50, menu boczne, karty).
+
+Architektura (wariant „wspólna logika, dwa zestawy widoków”):
+- logika strony (ładowanie, zapis, walidacja, wywołania `ApiClient`) w klasie `PageLogic/<Strona>Logic.cs`
+  dziedziczącej po `ComponentBase`;
+- dwa widoki dziedziczące po tej klasie: `Skins/Ksiegowa/<Strona>.razor` i `Skins/Klasyczna/<Strona>.razor`;
+  różnią się wyłącznie znacznikami;
+- strona z trasą (`Pages/<Strona>.razor`) jest tylko „powłoką”: wybiera widok według bieżącej szaty i przekazuje
+  parametry trasy; parametry z adresu (`[SupplyParameterFromQuery]`) są odczytywane w klasie logiki;
+- `MainLayout` wybiera układ `KsiegowyUklad` albo `KlasycznyUklad`; małe komponenty wspólne (odznaki statusów,
+  pola adresu, wykaz VAT, przełącznik trybu) rysują się według szaty same.
+
+Wybór szaty jest zapamiętywany w przeglądarce (localStorage, jak tryb jasny/ciemny), a ustawiany przed pierwszym
+rysowaniem strony przez `js/theme.js`: atrybut `data-skin` na `<html>` i włączenie arkuszy stylów tylko danej szaty
+(`data-skin-only`). To konieczne, bo CSS MudBlazor ma globalny reset (marginesy, obramowania, przyciski), który
+zniekształciłby wygląd klasyczny. Zmiana szaty (lista „Szata” w pasku i na ekranie logowania) przeładowuje stronę.
+Strony jeszcze nieprzeniesione na szatę księgową wyświetlają w niej widok klasyczny z tokenami kolorów
+przestawionymi na motyw MudBlazor (`css/mud-app.css`, jak w D60).
+
+**Alternatywy:**
+- jedna biblioteka (MudBlazor) i dwa motywy - jeden kod widoków, ale szata klasyczna byłaby tylko podobna do
+  pierwotnej, a w praktyce byłby to jeden interfejs w dwóch kolorach;
+- szata klasyczna tylko jako zapis historyczny (tag w repozytorium i zrzuty ekranu) - najmniej pracy, ale bez
+  możliwości pokazania obu wersji na żywo;
+- zapis wyboru w profilu użytkownika w bazie - ta sama szata na każdym urządzeniu, ale wymaga migracji i endpointu,
+  a wygląd jest ustawieniem urządzenia (jak tryb ciemny), nie danych biznesowych;
+- zmiana szaty bez przeładowania - wymagałaby podmiany arkuszy stylów i dostawców MudBlazor w działającej aplikacji;
+  przeładowanie jest prostsze i pewniejsze, a zmiana szaty jest rzadka.
+
+**Uzasadnienie:** oddzielenie logiki od prezentacji pozwala mieć dwa zupełnie różne wyglądy bez powielania
+logiki biznesowej i bez ryzyka, że jedna szata zachowuje się inaczej niż druga (te same wywołania API, ta sama
+walidacja). Koszt: każdy przeniesiony ekran ma dwa pliki widoku, więc zmiany wyglądu trzeba robić w obu.
+Szata domyślna jest testowana pełnym zestawem testów E2E, klasyczna - zestawem skróconym (logowanie, lista
+i wystawienie faktury, przełączenie szaty).
+
+Przy okazji: service worker zapamiętuje także czcionki `.woff2` (wcześniej tylko `.woff`, więc Roboto nie działało
+bez sieci), a kolor paska w manifeście PWA odpowiada szacie domyślnej.

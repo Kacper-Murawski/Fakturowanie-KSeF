@@ -1,0 +1,188 @@
+@inherits HomeLogic
+@using System.Globalization
+
+<PageTitle>Pulpit - Fakturowanie KSeF</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Pulpit</h1>
+        @if (company is not null)
+        {
+            <p class="page-subtitle">@company.Name, NIP @Format.Nip(company.Nip) · @Today</p>
+        }
+    </div>
+    @if (company is not null && Ctx.CanIssue)
+    {
+        <div class="page-actions">
+            <a class="btn btn-outline-secondary" href="kontrahenci/nowy"><Icon Name="users" Size="17" /> Dodaj kontrahenta</a>
+            <a class="btn btn-primary" href="faktury/nowa"><Icon Name="plus" Size="17" Stroke="2.2" /> Wystaw fakturę</a>
+        </div>
+    }
+</div>
+
+@if (loading)
+{
+    <p class="muted">Wczytywanie…</p>
+}
+else if (company is null)
+{
+    <section class="todo">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <span class="todo-icon icon-primary"><Icon Name="building" Size="22" /></span>
+            <div class="flex-grow-1">
+                <h2 class="section-title">Witaj! Zacznij od danych swojej firmy</h2>
+                <p class="mb-0 muted">Dane firmy (nazwa, NIP, adres) pojawią się jako sprzedawca na każdej wystawianej fakturze.</p>
+            </div>
+            <a class="btn btn-primary" href="firma">Uzupełnij dane firmy</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="dash-grid">
+        @* Do zrobienia: aplikacja podpowiada następny krok (D50) *@
+        <section class="todo dash-wide" aria-labelledby="todo-h" data-testid="todo">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                <h2 id="todo-h" class="section-title">Do zrobienia</h2>
+                @if (todos.Count > 0)
+                {
+                    <span class="muted small">@todos.Count @Spraw(todos.Count)</span>
+                }
+            </div>
+            @if (todos.Count == 0)
+            {
+                <div class="todo-done">
+                    <span class="todo-icon icon-primary"><Icon Name="check" Size="20" Stroke="2.2" /></span>
+                    <span><strong>Wszystko załatwione.</strong> <span class="muted">Brak szkiców, odrzuconych faktur i zaległości.</span></span>
+                </div>
+            }
+            else
+            {
+                <ul class="todo-list">
+                    @foreach (var t in todos)
+                    {
+                        <li class="todo-item">
+                            <span class="todo-icon @t.IconCss"><Icon Name="@t.Icon" Size="20" /></span>
+                            <span class="todo-text">
+                                <strong>@t.Title</strong>
+                                <span class="muted small">@t.Detail</span>
+                            </span>
+                            <a class="btn @(t.Primary ? "btn-primary" : "btn-outline-secondary") btn-sm" href="@t.Href">@t.Action</a>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="surface dash-narrow p-4 d-flex flex-column gap-3" aria-labelledby="ksef-h" data-testid="ksef-card">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <h2 id="ksef-h" class="section-title">KSeF</h2>
+                <span class="pill pill-warning">Środowisko testowe</span>
+            </div>
+            <dl class="stat-list">
+                <dt>Token</dt>
+                <dd>
+                    @if (company.HasKsefToken)
+                    {
+                        <span class="pill pill-success"><Icon Name="check" Size="13" Stroke="2.6" /> aktywny</span>
+                    }
+                    else
+                    {
+                        <a class="pill pill-danger" href="firma">brak - skonfiguruj</a>
+                    }
+                </dd>
+                <dt>Ostatnie pobranie</dt>
+                <dd>@(sync?.LastSyncAt is null ? "—" : Format.DateTime(sync.LastSyncAt))</dd>
+                @foreach (var (label, status, count) in counters)
+                {
+                    <dt>@label</dt>
+                    <dd><a href="faktury?status=@status">@count</a></dd>
+                }
+            </dl>
+        </section>
+    </div>
+
+    @if (payments is { } s)
+    {
+        <div class="kpi-grid" data-testid="payments-summary">
+            @if (current is { } cm)
+            {
+                <a class="surface kpi" href="faktury">
+                    <span class="kpi-head">Sprzedaż netto · @MonthName(cm)</span>
+                    <span class="kpi-row">
+                        <span class="kpi-value">@Format.Money(cm.SalesNet)</span>
+                        <Sparkline Values="@salesTrend" Color="var(--viz-series-1)" />
+                    </span>
+                    <span class="kpi-note">@(previous is null ? "faktury przekazane do KSeF" : $"{MonthName(previous)}: {Format.Money(previous.SalesNet)}")</span>
+                </a>
+                <a class="surface kpi" href="faktury-otrzymane">
+                    <span class="kpi-head">Koszty netto · @MonthName(cm)</span>
+                    <span class="kpi-row">
+                        <span class="kpi-value">@Format.Money(cm.CostsNet)</span>
+                        <Sparkline Values="@costsTrend" Color="var(--viz-series-2)" />
+                    </span>
+                    <span class="kpi-note">@(previous is null ? "faktury otrzymane z KSeF" : $"{MonthName(previous)}: {Format.Money(previous.CostsNet)}")</span>
+                </a>
+            }
+            <div class="surface kpi">
+                <span class="kpi-head">
+                    Należności
+                    @if (s.ReceivablesOverdueCount > 0)
+                    {
+                        <a class="pill pill-danger" href="faktury?payment=Overdue">@s.ReceivablesOverdueCount po terminie</a>
+                    }
+                </span>
+                <a class="kpi-value text-decoration-none" href="faktury?payment=Unpaid" data-testid="receivables">@Format.Money(s.ReceivablesTotal)</a>
+                <span class="kpi-note">
+                    do zapłaty przez nabywców: @s.ReceivablesCount @Faktur(s.ReceivablesCount)
+                    @if (s.ReceivablesOverdueCount > 0) { <span>· po terminie @Format.Money(s.ReceivablesOverdue)</span> }
+                </span>
+            </div>
+            <div class="surface kpi">
+                <span class="kpi-head">
+                    Zobowiązania
+                    @if (s.PayablesOverdueCount > 0)
+                    {
+                        <a class="pill pill-danger" href="faktury-otrzymane?payment=Overdue">@s.PayablesOverdueCount po terminie</a>
+                    }
+                </span>
+                <a class="kpi-value text-decoration-none" href="faktury-otrzymane?payment=Unpaid" data-testid="payables">@Format.Money(s.PayablesTotal)</a>
+                <span class="kpi-note">
+                    do zapłaty dostawcom: @s.PayablesCount @Faktur(s.PayablesCount)
+                    @if (s.PayablesOverdueCount > 0) { <span>· po terminie @Format.Money(s.PayablesOverdue)</span> }
+                </span>
+            </div>
+        </div>
+    }
+
+    @if (dashboard is { } d)
+    {
+        <div class="dash-grid">
+            <section class="surface dash-wide p-4" aria-labelledby="chart-h">
+                <h2 id="chart-h" class="section-title">Sprzedaż i koszty netto</h2>
+                <p class="small muted mb-3">Ostatnie 12 miesięcy. Sprzedaż: faktury przekazane do KSeF (z korektami). Koszty: faktury otrzymane z KSeF. Kwoty w PLN.</p>
+                <MonthlyChart Months="d.Months" />
+            </section>
+            <div class="dash-narrow d-flex flex-column gap-3">
+                <section class="surface p-4" aria-labelledby="aging-h">
+                    <h2 id="aging-h" class="section-title mb-3">Należności według terminu</h2>
+                    <BarList TestId="aging" Items="@(d.ReceivablesAging.Select(a => new BarList.Item(a.Label, a.Amount,
+                        a.Count == 0 ? null : $"{a.Count} {Faktur(a.Count)}")).ToList())" />
+                    <a class="small fw-semibold d-inline-block mt-3" href="faktury?payment=Unpaid">Zobacz nieopłacone faktury →</a>
+                </section>
+                <section class="surface p-4" aria-labelledby="top-h">
+                    <h2 id="top-h" class="section-title mb-3">Najwięksi nabywcy <span class="muted fw-normal small">(12 miesięcy, netto)</span></h2>
+                    @if (d.TopCustomers.Count == 0)
+                    {
+                        <p class="small muted mb-0">Brak sprzedaży w tym okresie.</p>
+                    }
+                    else
+                    {
+                        <BarList TestId="top-customers" Items="@(d.TopCustomers.Select(c => new BarList.Item(c.Name, c.SalesNet,
+                            $"{c.Count} {Faktur(c.Count)}", $"faktury?q={Uri.EscapeDataString(c.Nip ?? c.Name)}")).ToList())" />
+                    }
+                </section>
+            </div>
+        </div>
+    }
+}

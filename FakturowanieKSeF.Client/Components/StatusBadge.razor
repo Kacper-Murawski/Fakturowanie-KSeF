@@ -1,5 +1,14 @@
-@* Status faktury w KSeF (D60: MudChip, kolor zawsze z tekstem) *@
-<MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ChipColor" Class="ms-0" data-testid="status-badge">@Format.Status(Status)</MudChip>
+@* Status faktury w KSeF (D60, D61 - obie szaty; księgowa: MudChip, kolor zawsze z tekstem) *@
+@inject SkinState Skins
+
+@if (Skins.IsKsiegowa)
+{
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ChipColor" Class="ms-0" data-testid="status-badge">@Format.Status(Status)</MudChip>
+}
+else
+{
+    <span class="@Format.StatusCss(Status) pill-dot" data-testid="status-badge">@Format.Status(Status)</span>
+}
 
 @code {
     [Parameter, EditorRequired] public InvoiceStatus Status { get; set; }

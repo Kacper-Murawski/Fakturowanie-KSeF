@@ -1,0 +1,124 @@
+@* Układ szaty księgowej (D61): jak w programie księgowym - ciemny pasek aplikacji, pod nim zakładki modułów,
+   treść na całą szerokość (gęste tabele z paskiem narzędzi). Na telefonie zakładki chowają się do menu wysuwanego,
+   a na dole jest pasek z najczęstszymi miejscami (D50). *@
+@implements IDisposable
+@inject AuthService Auth
+@inject NavigationManager Navigation
+@inject CompanyContext Ctx
+@inject ThemeState ThemeState
+
+<MudThemeProvider Theme="AppTheme.Theme" IsDarkMode="ThemeState.IsDark" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<AuthorizeView>
+    <Authorized>
+        <a class="skip-link" href="#content">Przejdź do treści</a>
+        <header class="ks-header top-row">
+            <div class="ks-bar">
+                <button type="button" class="navbar-toggler ks-icon-btn" aria-label="Menu" aria-expanded="@(drawerOpen ? "true" : "false")"
+                        @onclick="ToggleMenu">
+                    <MudIcon Icon="@Icons.Material.Filled.Menu" Size="Size.Small" />
+                </button>
+                <a class="ks-brand" href="">Fakturowanie KSeF</a>
+
+                <form class="ks-search" role="search" @onsubmit="Search" @onsubmit:preventDefault>
+                    <label for="global-search" class="visually-hidden">Szukaj faktur</label>
+                    <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+                    <input id="global-search" type="search" placeholder="Szukaj faktur (numer, nabywca, NIP)" autocomplete="off" @bind="search" />
+                </form>
+
+                <div class="ks-bar-right">
+                    <span class="ks-test-badge" title="Faktury są wysyłane wyłącznie do testowego środowiska KSeF i nie mają mocy prawnej.">KSeF testowy</span>
+                    <ActiveCompanyLabel />
+                    <CompanySwitcher />
+                    <span class="d-none d-md-inline"><SkinSwitch /></span>
+                    <ThemeToggle />
+                    <a class="ks-user" href="konto" title="Konto i bezpieczeństwo">
+                        <MudIcon Icon="@Icons.Material.Outlined.AccountCircle" Size="Size.Small" />
+                        <span class="d-none d-xl-inline" data-testid="user-email">@context.User.Identity?.Name</span>
+                    </a>
+                    <button type="button" class="ks-link-btn" @onclick="LogoutAsync" title="Wyloguj">Wyloguj</button>
+                </div>
+            </div>
+
+            @* Na komputerze zakładki pod paskiem; na telefonie ten sam element wysuwa się z lewej (przycisk menu) *@
+            <nav class="ks-modules @(drawerOpen ? "open" : null)" aria-label="Moduły" @onclick="CloseMenu">
+                <ModuleLinks />
+            </nav>
+        </header>
+        <div class="ks-backdrop @(drawerOpen ? "open" : null)" @onclick="CloseMenu"></div>
+
+        <main class="ks-page" id="content">
+            <p class="visually-hidden" role="note">
+                Wersja testowa: faktury są wysyłane wyłącznie do testowego środowiska KSeF i nie mają mocy prawnej.
+            </p>
+            @Body
+        </main>
+
+        <nav class="app-bottom-nav" aria-label="Nawigacja dolna">
+            <NavLink href="" Match="NavLinkMatch.All"><MudIcon Icon="@Icons.Material.Outlined.Dashboard" /><span>Pulpit</span></NavLink>
+            <NavLink href="faktury" Match="NavLinkMatch.All"><MudIcon Icon="@Icons.Material.Outlined.Description" /><span>Faktury</span></NavLink>
+            @if (Ctx.CanIssue)
+            {
+                <NavLink class="app-bottom-cta" href="faktury/nowa" Match="NavLinkMatch.All" aria-label="Wystaw fakturę"><MudIcon Icon="@Icons.Material.Filled.Add" /></NavLink>
+            }
+            <NavLink href="faktury-otrzymane"><MudIcon Icon="@Icons.Material.Outlined.Inbox" /><span>Otrzymane</span></NavLink>
+            <button type="button" @onclick="ToggleMenu" aria-expanded="@(drawerOpen ? "true" : "false")"><MudIcon Icon="@Icons.Material.Filled.Menu" /><span>Więcej</span></button>
+        </nav>
+    </Authorized>
+    <NotAuthorized>
+        @* Strony bez logowania (logowanie, rejestracja, zaproszenie) *@
+        <header class="ks-header">
+            <div class="ks-bar">
+                <a class="ks-brand" href="">Fakturowanie KSeF</a>
+                <span class="ks-test-badge ms-3">wersja testowa</span>
+                <div class="ks-bar-right">
+                    <SkinSwitch />
+                    <ThemeToggle />
+                </div>
+            </div>
+        </header>
+        <main class="auth-page">
+            @Body
+            <p class="auth-footnote">
+                Wersja testowa: aplikacja łączy się wyłącznie z testowym środowiskiem KSeF - faktury nie mają mocy prawnej.
+            </p>
+        </main>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [Parameter] public RenderFragment? Body { get; set; }
+
+    private bool drawerOpen;
+    private string? search;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ThemeState.Changed += Refresh;
+        await ThemeState.LoadAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void ToggleMenu() => drawerOpen = !drawerOpen;
+
+    private void CloseMenu() => drawerOpen = false;
+
+    private void Search()
+    {
+        var q = search?.Trim();
+        Navigation.NavigateTo(string.IsNullOrEmpty(q) ? "faktury" : $"faktury?q={Uri.EscapeDataString(q)}");
+    }
+
+    private async Task LogoutAsync()
+    {
+        await Auth.LogoutAsync();
+        Ctx.Reset();
+        Navigation.NavigateTo("login");
+    }
+
+    public void Dispose() => ThemeState.Changed -= Refresh;
+}

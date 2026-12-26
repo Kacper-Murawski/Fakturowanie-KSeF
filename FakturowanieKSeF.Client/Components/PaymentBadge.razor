@@ -1,7 +1,19 @@
-@* Etykieta stanu rozliczenia faktury (D60: MudChip) *@
-@if (Status is { } status)
+@* Etykieta stanu rozliczenia faktury (D60, D61 - obie szaty; księgowa: MudChip) *@
+@inject SkinState Skins
+
+@if (Skins.IsKsiegowa)
 {
-    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ChipColor(status)" Class="ms-0" data-testid="payment-badge">@Label(status)</MudChip>
+    if (Status is { } status)
+    {
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ChipColor(status)" Class="ms-0" data-testid="payment-badge">@Label(status)</MudChip>
+    }
+}
+else
+{
+    if (Status is { } status)
+    {
+        <span class="@Css(status)" data-testid="payment-badge">@Label(status)</span>
+    }
 }
 
 @code {
@@ -23,5 +35,13 @@
             PaymentStatus.Paid => Color.Success,
             PaymentStatus.PartiallyPaid => Color.Warning,
             _ => Color.Default
+        };
+
+    private string Css(PaymentStatus s) => IsOverdue ? "pill pill-danger"
+        : s switch
+        {
+            PaymentStatus.Paid => "pill pill-success",
+            PaymentStatus.PartiallyPaid => "pill pill-warning",
+            _ => "pill"
         };
 }

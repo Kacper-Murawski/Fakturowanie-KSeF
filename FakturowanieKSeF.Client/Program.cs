@@ -20,6 +20,7 @@ builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.H
 builder.Services.AddScoped<ApiClient>();
 builder.Services.AddScoped<CompanyContext>();
 builder.Services.AddScoped<ThemeState>();
+builder.Services.AddSingleton<SkinState>();
 
 // Komponenty interfejsu MudBlazor (D60); powiadomienia w prawym dolnym rogu
 builder.Services.AddMudServices(options =>

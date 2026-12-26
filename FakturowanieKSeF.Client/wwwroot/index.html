@@ -6,14 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Fakturowanie KSeF</title>
     <base href="/" />
-    <meta name="theme-color" content="#1d4f91" />
-    <!-- Motyw ustawiany przed rysowaniem strony (D50). Parametr ?v= wymusza pobranie nowej wersji pliku zamiast starej z pamięci podręcznej -->
-    <script src="js/theme.js?v=52"></script>
+    <meta name="theme-color" content="#1d2733" />
     <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css?v=5.3.3" />
     <link rel="stylesheet" href="css/app.css?v=52" />
-    <!-- MudBlazor (D60): komponenty Material Design, pliki serwowane lokalnie (CSP) -->
-    <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css?v=9.16.0" />
-    <link rel="stylesheet" href="css/mud-app.css?v=1" />
+    <!-- Szata księgowa (D61): MudBlazor, pliki serwowane lokalnie (CSP); w szacie klasycznej wyłączone przez js/theme.js -->
+    <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css?v=9.16.0" data-skin-only="ksiegowa" />
+    <link rel="stylesheet" href="css/mud-app.css?v=3" data-skin-only="ksiegowa" />
+    <!-- Szata i motyw ustawiane przed rysowaniem strony (D50, D61). Parametr ?v= wymusza pobranie nowej wersji pliku -->
+    <script src="js/theme.js?v=61"></script>
     <link rel="icon" type="image/png" href="favicon.png" />
     <!-- PWA: instalacja na telefonie i komputerze (D45) -->
     <link rel="manifest" href="manifest.webmanifest" />

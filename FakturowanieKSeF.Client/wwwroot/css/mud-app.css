@@ -1,5 +1,5 @@
 /* =====================================================================================
-   Fakturowanie KSeF - warstwa MudBlazor (D60)
+   Fakturowanie KSeF - szata księgowa na MudBlazor (D60, D61); wczytywany tylko w tej szacie
    Komponenty Material Design z biblioteki MudBlazor. Ten plik:
    1) wczytuje Roboto lokalnie (CSP nie dopuszcza zewnętrznych czcionek),
    2) przestawia tokeny Bootstrapa (strony jeszcze nieprzeniesione) na kolory i kształty motywu MudBlazor,
@@ -78,32 +78,57 @@ html, body { font-family: var(--bs-body-font-family); background-color: var(--bs
 /* Strony jeszcze w Bootstrapie: karty jak MudPaper (cień Material zamiast obramowania z dużym zaokrągleniem) */
 .surface, .table-card, .todo { border-radius: 4px !important; }
 
-/* ---------------- Górny pasek ---------------- */
-.app-bar .mud-toolbar { gap: .25rem; }
-.app-bar-brand { display: inline-flex; align-items: center; color: inherit !important; text-decoration: none; font-size: 1.125rem; font-weight: 500; white-space: nowrap; margin-right: 1.5rem; }
-.app-bar-search { display: flex; align-items: center; gap: .5rem; flex: 0 1 26rem; min-width: 0; padding: 0 .75rem; height: 36px;
-    border-radius: 4px; background: rgba(255, 255, 255, .15); color: inherit; }
-.app-bar-search:focus-within { background: rgba(255, 255, 255, .25); }
-.app-bar-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
-.app-bar-search input::placeholder { color: rgba(255, 255, 255, .75); }
-.app-bar-user .mud-button-label { text-transform: none; }
-@media (max-width: 959.98px) {
-    .app-bar-search { display: none; }
-    .app-bar-brand span { display: none; }
-}
+/* ---------------- Układ szaty księgowej (D61): pasek aplikacji + zakładki modułów ---------------- */
+.ks-header { position: sticky; top: 0; z-index: 1100; }
+.ks-bar { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: 0 1rem; background: #1d2733; color: #e8ecf1; }
+.ks-brand { color: #fff !important; text-decoration: none; font-weight: 500; font-size: .9375rem; white-space: nowrap; margin-right: .5rem; }
+.ks-search { display: flex; align-items: center; gap: .4rem; flex: 0 1 22rem; min-width: 0; height: 30px; padding: 0 .6rem;
+    border-radius: 3px; background: rgba(255, 255, 255, .10); color: #c6cfd9; }
+.ks-search:focus-within { background: rgba(255, 255, 255, .18); }
+.ks-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #fff; font: inherit; font-size: .8125rem; }
+.ks-search input::placeholder { color: #9fabb8; }
+.ks-bar-right { margin-left: auto; display: flex; align-items: center; gap: .6rem; font-size: .8125rem; min-width: 0; }
+.ks-test-badge { background: #f0b54a; color: #2a1c00; border-radius: 2px; padding: 1px 7px; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.ks-company { color: #c6cfd9; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ks-bar .form-select { background-color: #2a3543; color: #e8ecf1; border-color: #3a4757; font-size: .8125rem; }
+.ks-bar .mud-icon-button { color: #e8ecf1; }
+.ks-user { display: inline-flex; align-items: center; gap: .35rem; color: #e8ecf1 !important; text-decoration: none; }
+.ks-user:hover, .ks-link-btn:hover { color: #fff !important; text-decoration: underline; }
+.ks-link-btn { color: #c6cfd9; background: none; font: inherit; font-size: .8125rem; padding: 0 .25rem; }
+.ks-icon-btn { display: none; color: #e8ecf1; background: none; padding: .35rem; border-radius: 3px; }
 
-/* ---------------- Menu boczne ---------------- */
-.app-drawer { display: flex; flex-direction: column; border-right: 1px solid var(--mud-palette-lines-default); }
-.app-drawer .mud-drawer-content { display: flex; flex-direction: column; height: 100%; }
-.app-nav-wrap { flex: 1; overflow-y: auto; }
-.side-nav-label { display: block; padding: 1rem 1rem .25rem; color: var(--mud-palette-text-secondary); line-height: 1.5 !important; }
-.app-drawer-company { padding: .75rem 1rem; border-top: 1px solid var(--mud-palette-lines-default); }
-.app-drawer-company b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ks-modules { display: flex; align-items: stretch; flex-wrap: wrap; gap: 0; padding: 0 .5rem; min-height: 38px;
+    background: var(--mud-palette-surface); border-bottom: 1px solid var(--mud-palette-lines-default); }
+.ks-tab { display: flex; align-items: center; padding: 0 .9rem; font-size: .8125rem; color: var(--mud-palette-text-secondary) !important;
+    text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+.ks-tab:hover { color: var(--mud-palette-text-primary) !important; background: var(--mud-palette-action-default-hover); }
+.ks-tab.active { color: var(--mud-palette-text-primary) !important; font-weight: 600; border-bottom-color: var(--mud-palette-primary); }
+.ks-tab-mobile { display: none; }
+.ks-tab-new { margin-left: auto; align-self: center; padding: .3rem .8rem; border-radius: 3px; font-size: .8125rem; font-weight: 600;
+    background: var(--mud-palette-primary); color: var(--mud-palette-primary-text) !important; text-decoration: none; white-space: nowrap; }
+.ks-tab-new:hover { background: var(--mud-palette-primary-darken); }
+.ks-backdrop { display: none; }
+
+/* Telefon i mały tablet: zakładki jako panel wysuwany z lewej */
+@media (max-width: 959.98px) {
+    .ks-icon-btn { display: inline-flex; }
+    .ks-search, .ks-link-btn { display: none; }
+    .ks-modules { position: fixed; top: 44px; left: 0; bottom: 0; width: min(18rem, 85vw); flex-direction: column; flex-wrap: nowrap;
+        padding: .5rem 0; overflow-y: auto; transform: translateX(-100%); transition: transform .2s ease; z-index: 1101;
+        border-right: 1px solid var(--mud-palette-lines-default); }
+    .ks-modules.open { transform: none; }
+    .ks-tab { padding: .75rem 1rem; border-bottom: 0; border-left: 3px solid transparent; }
+    .ks-tab.active { border-left-color: var(--mud-palette-primary); }
+    .ks-tab-mobile { display: flex; }
+    .ks-tab-new { order: -1; align-self: stretch; margin: .25rem 1rem .75rem; text-align: center; justify-content: center; display: flex; padding: .6rem; }
+    .ks-backdrop.open { display: block; position: fixed; inset: 44px 0 0 0; background: rgba(0, 0, 0, .35); z-index: 1099; }
+}
+@media (prefers-reduced-motion: reduce) { .ks-modules { transition: none; } }
 
 /* ---------------- Treść ---------------- */
-.app-page { padding: 1.5rem 1.5rem 2.5rem; max-width: 1440px; min-width: 0; overflow-x: clip; }
+.ks-page { padding: .75rem 1rem 2rem; min-width: 0; overflow-x: clip; }
 .invoice-table, .invoice-table .mud-table-container { max-width: 100%; }
-@media (max-width: 599.98px) { .app-page { padding: 1rem 1rem 5.5rem; } }
+@media (max-width: 599.98px) { .ks-page { padding: .75rem .75rem 5.5rem; } }
 
 /* Nagłówek strony: tytuł po lewej, akcje po prawej */
 .mud-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-bottom: 1.25rem; }
@@ -124,7 +149,7 @@ html, body { font-family: var(--bs-body-font-family); background-color: var(--bs
 a.stat-value:hover { text-decoration: underline; }
 
 /* ---------------- Logowanie i rejestracja ---------------- */
-.auth-page { display: flex; flex-direction: column; align-items: center; padding: 3rem 1rem 2rem; min-height: calc(100vh - 64px); }
+.auth-page { display: flex; flex-direction: column; align-items: center; padding: 3rem 1rem 2rem; min-height: calc(100vh - 44px); }
 .auth-page > .mud-paper { width: 100%; max-width: 420px; }
 .auth-footnote { margin-top: 1.5rem; max-width: 420px; text-align: center; color: var(--mud-palette-text-secondary); font-size: .75rem; }
 
@@ -141,7 +166,7 @@ a.stat-value:hover { text-decoration: underline; }
 .invoice-table .row-link:hover { text-decoration: underline; }
 
 /* Formularz faktury: podsumowanie przyklejone przy przewijaniu na szerokim ekranie */
-@media (min-width: 1280px) { .form-summary { position: sticky; top: 72px; } }
+@media (min-width: 1280px) { .form-summary { position: sticky; top: 96px; } }
 .summary-table th, .summary-table td { padding-left: 0 !important; padding-right: .5rem !important; }
 .items-table th { white-space: nowrap; }
 .items-table td { padding: 6px 4px !important; }

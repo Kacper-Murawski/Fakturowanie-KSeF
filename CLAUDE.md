@@ -56,11 +56,14 @@
 - Testy E2E (Playwright): `FakturowanieKSeF.Tests/E2E`, uruchamiane z `E2E_TESTS=1` (CI zawsze); nowa funkcja UI = scenariusz E2E.
   Lokalnie w kontenerze: `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`.
 - Dokumentacja do pracy: indeks `docs/README.md` - aktualizuj odpowiedni dokument przy każdej zmianie.
-- UI: przejście na komponenty MudBlazor (D60, motyw `AppTheme`, `css/mud-app.css`) - nowe i przerabiane strony pisz na
-  komponentach `Mud*` (pola z `Immediate`, daty `DateField`, w testach E2E listy przez `SelectAsync`). Strony jeszcze nieprzeniesione:
-  design system w `wwwroot/css/app.css` (D50) - tokeny CSS dla trybu jasnego i ciemnego, Bootstrap 5.3; używaj klas
-  `page-header`, `surface`, `pill pill-*` (statusy), komponentu `Icon` (SVG); żadnych zewnętrznych czcionek/skryptów (CSP).
-  Po zmianie `app.css`/`js/theme.js` podbij parametr `?v=` w `wwwroot/index.html` (wymusza pobranie nowej wersji).
+- UI: dwie szaty graficzne (D61) - **księgowa** (domyślna, MudBlazor D60: motyw `AppTheme`, `css/mud-app.css`, układ
+  `KsiegowyUklad` z zakładkami modułów) i **klasyczna** (pierwotny wygląd D50: Bootstrap 5.3, `css/app.css`, `KlasycznyUklad`).
+  Strona w obu szatach: logika w `PageLogic/<Strona>Logic.cs`, widoki `Skins/Ksiegowa/<Strona>.razor` i `Skins/Klasyczna/<Strona>.razor`
+  (dziedziczą po logice, tylko znaczniki), `Pages/<Strona>.razor` to powłoka z trasą. Zmiana funkcji = oba widoki + wspólna logika.
+  Widok księgowy pisz na `Mud*` (pola z `Immediate`, daty `DateField`, w testach E2E listy przez `SelectAsync`); klasyczny na
+  klasach `page-header`, `surface`, `pill pill-*`, komponencie `Icon` (SVG). Szatę i tryb ustawia `js/theme.js` przed rysowaniem
+  (arkusze `data-skin-only`; CSS MudBlazor nie może działać w szacie klasycznej). Żadnych zewnętrznych czcionek/skryptów (CSP).
+  Po zmianie `app.css`/`mud-app.css`/`js/theme.js` podbij parametr `?v=` w `wwwroot/index.html` (wymusza pobranie nowej wersji).
 - Pola tekstowe formularzy: `InputTextLive` (oninput), nie `InputText` - zob. D22.
 - Git: każda funkcja na osobnej gałęzi o nazwie tematycznej po polsku, np. `feature/faktury-korygujace`,
   `fix/walidacja-nip` (nie nazwy losowe); jeden PR do `main` na funkcję, scalanie przez merge commit.
